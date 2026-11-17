@@ -210,55 +210,86 @@ bool ObstacleSystem::TryMoveInternal(int rowDelta, int colDelta, bool recordHist
         MovePlan plan;
         plan.destination = Advance(start, dr, dc);
         if (IsBlocked(plan.destination)) return plan;
+
 		// If character is moving on an ice tile, it will slide until it hits a wall, door, crate, or another character.
-		// If the character is sliding into a crate, the crate will be pushed in the same direction.
+		// If the character is sliding into a crate the character will stop in front of the crate and the crate will be pushed if possible.
 		// characters can stay on ice tiles if there is a wall, door, or another character in the direction of movement.
         if (IsIceTile(plan.destination)) {
             Position icePos = plan.destination;
+
             while (true) {
                 Position nextPos = Advance(icePos, dr, dc);
+
+                if (IsCrate(icePos)) {
+                    break;
+                }
+
                 if (IsBlocked(nextPos) ||
                     SamePosition(nextPos, m_primary) ||
                     SamePosition(nextPos, m_opposite)) {
                     break;
                 }
-                if (!IsIceTile(nextPos)) {
-					icePos = nextPos;
-					break;
+
+                if (IsCrate(nextPos)) {
+                    Position nextNextPos = Advance(nextPos, dr, dc);
+                    if (IsCrate(nextNextPos) || IsBlocked(nextNextPos) || !InBounds(nextNextPos) || IsEmpty(nextNextPos)) {
+                        break;
+                    }
+                    else {
+                        icePos = nextPos;
+                        break;
+                    }
                 }
+
+                if (!IsIceTile(nextPos)) {
+                    icePos = nextPos;
+                    break;
+                }
+
+                if (IsIceTile(nextPos)) {
+                    icePos = nextPos;
+                    continue;
+                }
+
                 icePos = nextPos;
             }
+
             plan.destination = icePos;
-		}
+        }
+
         plan.crateIndex = FindCrate(plan.destination);
         if (plan.crateIndex >= 0) {
             plan.crateDestination = Advance(plan.destination, dr, dc);
             if (IsBlocked(plan.crateDestination) || IsCrate(plan.crateDestination) ||
                 SamePosition(plan.crateDestination, m_primary) ||
                 SamePosition(plan.crateDestination, m_opposite)) return plan;
+
 			// If the crate is being pushed off the board or into an empty space, the move is not allowed.
             if (IsEmpty(plan.crateDestination) || !InBounds(plan.crateDestination)) {
                 plan.allowed = false;
                 return plan;
             }
-			// If the crate is being pushed onto an ice tile, it will slide until it hits a wall, door, another crate, or a character.
+
+            // If the crate is being pushed onto an ice tile, it will slide until it hits a wall, door, another crate, or a character.
             if (IsIceTile(plan.crateDestination)) {
                 Position icePos = plan.crateDestination;
-                while (IsIceTile(icePos)) {
-                    icePos = Advance(icePos, dr, dc);
-                    if (IsBlocked(icePos) || IsCrate(icePos) ||
-                        SamePosition(icePos, m_primary) ||
-                        SamePosition(icePos, m_opposite)) {
-                        plan.allowed = false;
-                        return plan;
+                while (true) {
+                    Position nextPos = Advance(icePos, dr, dc);
+                    if (IsBlocked(nextPos) || IsCrate(nextPos) || IsEmpty(nextPos) || !InBounds(nextPos) ||
+                        SamePosition(nextPos, m_primary) ||
+                        SamePosition(nextPos, m_opposite)) {
+                        break;
                     }
-                    if (IsEmpty(icePos) || !InBounds(icePos)) {
-                        plan.allowed = false;
-                        return plan;
+                    if (IsIceTile(nextPos)) {
+                        icePos = nextPos;
+                    }
+                    if (!IsIceTile(nextPos)) {
+                        icePos = nextPos;
+                        break;
                     }
                 }
                 plan.crateDestination = icePos;
-			}
+            }
         }
         plan.allowed = true;
         return plan;
