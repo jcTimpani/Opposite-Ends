@@ -27,5 +27,6 @@ enum class eSprite : UINT {
     MenuButtonHover,
     MenuSettings,
     MenuInfo,
+    Star,
     Size
 };

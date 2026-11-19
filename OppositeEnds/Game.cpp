@@ -6,6 +6,8 @@
 #include <sstream>
 #include <string>
 
+std::vector<int> g_numStarsPerLevel = { 0, 0, 0, 0, 0, 0, 0 }; // size must be the same as # levels
+
 void CGame::Initialize() {
     m_pRenderer = new LSpriteRenderer(eSpriteMode::Batched2D);
     m_pRenderer->Initialize(eSprite::Size);
@@ -79,6 +81,16 @@ bool CGame::LoadLevel(int number) {
             m_oppositeSprite = eSprite::OppositeCharaDown;
             m_facingHistory.clear();
             m_hintText.clear();
+
+            const PuzzleSolver::Result solution = PuzzleSolver::Solve(m_obstacles);
+
+            if (solution.status == PuzzleSolver::Status::Solved) {
+                m_minimumMoves = static_cast<int>(solution.moves.size());
+            }
+            else {
+                m_minimumMoves = -1;
+            }
+
             return true;
         }
         // A found but invalid file is an error, not a missing next level.
@@ -114,6 +126,7 @@ void CGame::LoadImages() {
     m_pRenderer->Load(eSprite::MenuButtonHover, "menu_button_hover");
     m_pRenderer->Load(eSprite::MenuSettings, "menu_settings");
     m_pRenderer->Load(eSprite::MenuInfo, "menu_info");
+    m_pRenderer->Load(eSprite::Star, "star");
     m_pRenderer->EndResourceUpload();
 }
 
@@ -133,6 +146,13 @@ void CGame::KeyboardHandler() {
             m_primarySprite = eSprite::PrimaryCharaDown;
             m_oppositeSprite = eSprite::OppositeCharaDown;
         }
+        if (m_pKeyboard->TriggerDown('M')) {
+            m_bGameWon = false;
+            m_bGameLost = false;
+            m_bGameStarted = false;
+            m_allLevelsComplete = false;
+            m_menuPage = MenuPage::Main;
+        }
         else if (m_pKeyboard->TriggerDown(VK_RETURN)) {
             if (!LoadLevel(m_levelNumber + 1))
                 m_allLevelsComplete = m_levelError.find("Cannot open ") == 0;
@@ -148,6 +168,13 @@ void CGame::KeyboardHandler() {
             m_facingHistory.clear();
             m_primarySprite = eSprite::PrimaryCharaDown;
             m_oppositeSprite = eSprite::OppositeCharaDown;
+        }
+        if (m_pKeyboard->TriggerDown('M')) {
+            m_bGameWon = false;
+            m_bGameLost = false;
+            m_bGameStarted = false;
+            m_allLevelsComplete = false;
+            m_menuPage = MenuPage::Main;
         }
         return;
     }
@@ -190,12 +217,12 @@ void CGame::KeyboardHandler() {
 
                 if (level <= 5) {
                     x = 120.0f + (level - 1) * 115.0f;
-                    y = 360.0f;
+                    y = 420.0f;
                 }
                 // make another row for levels 6 and 7
                 else {
                     x = 300.0f + (level - 6) * 115.0f;
-                    y = 270.0f;
+                    y = 300.0f;
                 }
 
                 if (MouseOverRect(x, y, 90, 70)) {
@@ -244,6 +271,14 @@ void CGame::KeyboardHandler() {
             m_hintText = "Hint: no solution from here";
         }
         return;
+    }
+
+    // back to menu
+    if (m_pKeyboard->TriggerDown('M')) {
+        m_bGameStarted = false;
+        m_bGameLost = false;
+        m_bGameWon = false;
+        m_allLevelsComplete = false;
     }
 
     if (m_pKeyboard->TriggerDown('W') || m_pKeyboard->TriggerDown(VK_UP)) {
@@ -364,7 +399,7 @@ void CGame::DrawStartScreen() {
         m_pRenderer->DrawScreenText("Blue moves in the opposite direction", Vector2(80, 245), Colors::White);
         m_pRenderer->DrawScreenText("Guide both astronauts to their goals", Vector2(80, 295), Colors::White);
         m_pRenderer->DrawScreenText("Push crates onto pressure plates", Vector2(80, 345), Colors::White);
-        m_pRenderer->DrawScreenText("Z: Undo    R: Reset    H: Hint", Vector2(80, 395), Colors::White);
+        m_pRenderer->DrawScreenText("Z: Undo    R: Reset    M: Menu    H: Hint", Vector2(80, 395), Colors::White);
         DrawMenuButton("BACK", 360, 115, 260, 72, 328);
     }
     else if (m_menuPage == MenuPage::Settings) {
@@ -379,17 +414,57 @@ void CGame::DrawStartScreen() {
 
         for (int level = 1; level <= 5; ++level) {
             const float x = 120.0f + (level - 1) * 115.0f;
+            const float y = 420.0f;
             const std::string name = std::to_string(level);
-            DrawMenuButton(name.c_str(), x, 360, 90, 70, x - 8);
+            DrawMenuButton(name.c_str(), x, y, 90, 70, x - 8);
+            DrawStars(x, y, 90, 70);
         }
 
         // make another row for levels 6 and 7
         for (int level = 6; level <= 7; ++level) {
             const float x = 300.0f + (level - 6) * 115.0f;
+            const float y = 300.0f;
             const std::string name = std::to_string(level);
-            DrawMenuButton(name.c_str(), x, 270, 90, 70, x - 8);
+            DrawMenuButton(name.c_str(), x, y, 90, 70, x - 8);
+            DrawStars(x, y, 90, 70);
         }
         DrawMenuButton("BACK", 360, 180, 260, 72, 328);
+    }
+}
+
+void CGame::DrawStars(float x,
+    float y,
+    float width,
+    float height) {
+    
+    const int level = static_cast<int>((x - 120.f) / 115.0f) + 1;
+    if (level < 1 ||
+        level > static_cast<int>(g_numStarsPerLevel.size())) {
+        return;
+    }
+
+    const int starCount = g_numStarsPerLevel[level - 1];
+    const float starSize = 22.0f;
+    const float starSpacing = 24.0f;
+    const float starsY = y - height * 0.5f - 18.0f;
+    const float startX =
+        x - (starCount - 1) * starSpacing * 0.5f;
+
+    for (int star = 0; star < starCount; ++star) {
+        LSpriteDesc2D desc{};
+        desc.m_nSpriteIndex =
+            static_cast<UINT>(eSprite::Star);
+        desc.m_vPos = Vector2(
+            startX + star * starSpacing,
+            starsY
+        );
+        desc.m_fXScale =
+            starSize / m_pRenderer->GetWidth(eSprite::Star);
+        desc.m_fYScale =
+            starSize / m_pRenderer->GetHeight(eSprite::Star);
+        desc.m_f4Tint = XMFLOAT4(1, 1, 1, 1);
+
+        m_pRenderer->Draw(&desc);
     }
 }
 
@@ -512,7 +587,7 @@ void CGame::RenderFrame() {
         m_pRenderer->DrawScreenText(hud.c_str(), Vector2(38, 666), Colors::White);
         // Keep the labels on separate short lines so they remain in the 720px window.
         if (m_showControls) {
-            m_pRenderer->DrawScreenText("Z: Undo  R: Reset  H: Hint", Vector2(38, 628), Colors::White);
+            m_pRenderer->DrawScreenText("Z: Undo  R: Reset M: Menu H: Hint", Vector2(38, 628), Colors::White);
         }
         if (!m_hintText.empty())
             m_pRenderer->DrawScreenText(m_hintText.c_str(), Vector2(38, 591), Colors::White);
@@ -542,9 +617,21 @@ void CGame::ProcessFrame() {
 
 bool CGame::IsGameWon() const { return m_obstacles.IsWon(); }
 
+
+// if level is won achieve one star
 void CGame::GameWon() {
     m_bGameWon = true;
     m_bGameLost = false;
+    g_numStarsPerLevel.at(m_levelNumber - 1) = 1;
+
+    // if minimum amount of moves is made reward three stars
+    if (m_obstacles.MoveCount() == m_minimumMoves) {
+        g_numStarsPerLevel.at(m_levelNumber - 1) = 3;
+    }
+    // if amount of moves is greater than minimum but less than 10 give two stars
+    else if (m_obstacles.MoveCount() > m_minimumMoves && m_obstacles.MoveCount() < 10) {
+        g_numStarsPerLevel.at(m_levelNumber - 1) = 2;
+    }
 }
 
 bool CGame::isGameLost() const { return m_obstacles.IsLost(); }

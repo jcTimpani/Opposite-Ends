@@ -28,5 +28,6 @@
     <sprite name="menu_button_hover" file="menu_button_hover.png"/>
     <sprite name="menu_settings" file="menu_settings.png"/>
     <sprite name="menu_info" file="menu_info.png"/>
+	<sprite name="star" file="star.png"/>
   </sprites>
 </settings>

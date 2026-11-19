@@ -132,13 +132,17 @@ bool ObstacleSystem::IsIceTile(const Position& pos) const {
 }
 
 bool ObstacleSystem::IsPortal(const Position& pos) const {
-	return std::islower(m_tiles[pos.row][pos.col]) && !IsIceTile(pos) && !IsWall(pos) && !IsCrateStart(pos) && !IsPrimaryStart(pos) 
-        && !IsOppositeStart(pos) && !IsPrimaryGoal(pos) && !IsOppositeGoal(pos) && !IsDoor(pos) && !IsPlate(pos) && !IsTile(pos);
+    if (!InBounds(pos)) { return false; }
+
+	return (std::islower(m_tiles[pos.row][pos.col]) && !IsIceTile(pos) && !IsWall(pos) && !IsCrateStart(pos) && !IsPrimaryStart(pos) 
+        && !IsOppositeStart(pos) && !IsPrimaryGoal(pos) && !IsOppositeGoal(pos) && !IsDoor(pos) && !IsPlate(pos) && !IsTile(pos));
 }
 
 bool ObstacleSystem::IsPortalDestination(const Position& pos) const {
-    return std::isupper(m_tiles[pos.row][pos.col]) && !IsIceTile(pos) && !IsWall(pos) && !IsCrateStart(pos) && !IsPrimaryStart(pos)
-        && !IsOppositeStart(pos) && !IsPrimaryGoal(pos) && !IsOppositeGoal(pos) && !IsDoor(pos) && !IsPlate(pos) && !IsTile(pos);
+    if (!InBounds(pos)) { return false; }
+
+    return (std::isupper(m_tiles[pos.row][pos.col]) && !IsIceTile(pos) && !IsWall(pos) && !IsCrateStart(pos) && !IsPrimaryStart(pos)
+        && !IsOppositeStart(pos) && !IsPrimaryGoal(pos) && !IsOppositeGoal(pos) && !IsDoor(pos) && !IsPlate(pos) && !IsTile(pos));
 }
 
 bool ObstacleSystem::IsPrimaryGoal(const Position& pos) const {
