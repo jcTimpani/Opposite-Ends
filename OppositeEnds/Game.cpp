@@ -107,6 +107,8 @@ void CGame::LoadImages() {
     m_pRenderer->Load(eSprite::PrimaryGoal, "primary_goal");
     m_pRenderer->Load(eSprite::OppositeGoal, "opposite_goal");
     m_pRenderer->Load(eSprite::SharedGoal, "shared_goal");
+	m_pRenderer->Load(eSprite::Portal, "portal");
+	m_pRenderer->Load(eSprite::PortalDestination, "portal_destination");
     m_pRenderer->Load(eSprite::MenuTitle, "menu_title");
     m_pRenderer->Load(eSprite::MenuButton, "menu_button");
     m_pRenderer->Load(eSprite::MenuButtonHover, "menu_button_hover");
@@ -182,9 +184,21 @@ void CGame::KeyboardHandler() {
                 m_menuPage = MenuPage::Main;
         }
         else if (m_menuPage == MenuPage::LevelSelect && click) {
-            for (int level = 1; level <= 5; ++level) {
-                const float x = 120.0f + (level - 1) * 115.0f;
-                if (MouseOverRect(x, 360, 90, 70)) {
+            for (int level = 1; level <= 7; ++level) {
+                
+                float x, y;
+
+                if (level <= 5) {
+                    x = 120.0f + (level - 1) * 115.0f;
+                    y = 360.0f;
+                }
+                // make another row for levels 6 and 7
+                else {
+                    x = 300.0f + (level - 6) * 115.0f;
+                    y = 270.0f;
+                }
+
+                if (MouseOverRect(x, y, 90, 70)) {
                     LoadLevel(level);
                     break;
                 }
@@ -362,10 +376,18 @@ void CGame::DrawStartScreen() {
     }
     else if (m_menuPage == MenuPage::LevelSelect) {
         m_pRenderer->DrawScreenText("SELECT LEVEL", Vector2(255, 110), Colors::Cyan);
+
         for (int level = 1; level <= 5; ++level) {
             const float x = 120.0f + (level - 1) * 115.0f;
             const std::string name = std::to_string(level);
             DrawMenuButton(name.c_str(), x, 360, 90, 70, x - 8);
+        }
+
+        // make another row for levels 6 and 7
+        for (int level = 6; level <= 7; ++level) {
+            const float x = 300.0f + (level - 6) * 115.0f;
+            const std::string name = std::to_string(level);
+            DrawMenuButton(name.c_str(), x, 270, 90, 70, x - 8);
         }
         DrawMenuButton("BACK", 360, 180, 260, 72, 328);
     }
@@ -453,6 +475,12 @@ void CGame::DrawGameGrid() {
             else if (m_obstacles.IsIceTile(pos)) {
                 DrawTile(row, col, XMFLOAT4(1, 1, 1, 1), eSprite::Ice);
             }
+            else if (m_obstacles.IsPortal(pos)) {
+                DrawTile(row, col, XMFLOAT4(1, 1, 1, 1), eSprite::Portal);
+            }
+            else if (m_obstacles.IsPortalDestination(pos)) {
+                DrawTile(row, col, XMFLOAT4(1, 1, 1, 1), eSprite::PortalDestination);
+			}
             // make sure to draw the tiles under goals and start positions
             else if (m_obstacles.IsTile(pos) || m_obstacles.IsPrimaryGoal(pos) || m_obstacles.IsOppositeGoal(pos) || m_obstacles.IsPrimaryStart(pos) || m_obstacles.IsOppositeStart(pos) || m_obstacles.IsCrateStart(pos)) {
                 DrawTile(row, col, (row + col) % 2 == 0 ? gray : lightGray);

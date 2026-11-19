@@ -20,6 +20,8 @@ enum class eSprite : UINT {
     PrimaryGoal,
     OppositeGoal,
     SharedGoal,
+    Portal,
+	PortalDestination,
     MenuTitle,
     MenuButton,
     MenuButtonHover,

@@ -21,6 +21,8 @@
     <sprite name="wall" file="wall.png"/>
     <sprite name="crate" file="crate.png"/>
     <sprite name="ice" file="ice_tile.png"/>
+	<sprite name="portal" file="portal.png"/>
+	<sprite name="portal_destination" file="portal_destination.png"/>
     <sprite name="menu_title" file="menu_title.png"/>
     <sprite name="menu_button" file="menu_button.png"/>
     <sprite name="menu_button_hover" file="menu_button_hover.png"/>
