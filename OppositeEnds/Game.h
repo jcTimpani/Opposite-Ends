@@ -7,6 +7,7 @@
 #include "ObstacleSystem.h"
 #include "PuzzleSolver.h"
 #include "LevelProgress.h"
+#include "ExplorationMap.h"
 
 #include <chrono>
 #include <cstdint>
@@ -70,6 +71,8 @@ private:
     MenuPage m_menuPage = MenuPage::Main;
 
     bool m_showControls = true;
+    bool m_visibilityEnabled = true; // V toggles flashlight fog without changing puzzle rules.
+    ExplorationMap m_exploration;
 
     void DrawStartScreen();
 
@@ -120,6 +123,7 @@ private:
     void RenderFrame();
 
     void DrawGameGrid();
+    void DrawVisibilityOverlay();
 
     void DrawTile(
         int row,
