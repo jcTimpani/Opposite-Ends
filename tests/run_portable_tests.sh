@@ -24,3 +24,11 @@ RATINGS="${TMPDIR:-/tmp}/opposite_ends_analyze_ratings"
     tools/AnalyzeRatings.cpp OppositeEnds/ObstacleSystem.cpp \
     OppositeEnds/PuzzleSolver.cpp OppositeEnds/LevelProgress.cpp -o "$RATINGS"
 "$RATINGS" Levels/level01.txt Levels/level02.txt Levels/level05.txt
+
+# Dual-astronaut line-of-sight and exploration memory (portable C++14).
+VISION="${TMPDIR:-/tmp}/opposite_ends_visibility_tests"
+"$CXX" -std=c++14 -O2 -Wall -Wextra -pedantic \
+    tests/VisibilitySystemTests.cpp OppositeEnds/VisibilitySystem.cpp \
+    OppositeEnds/ExplorationMap.cpp OppositeEnds/ObstacleSystem.cpp \
+    -o "$VISION"
+"$VISION"
