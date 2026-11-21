@@ -88,6 +88,7 @@ bool CGame::LoadLevel(int number) {
                 ? static_cast<int>(parSearch.moves.size()) : -1;
             m_winStars = 0;
             m_scoreSaveFailed = false;
+            m_exploration.Reset(m_obstacles);
             return true;
         }
         // A found but invalid file is an error, not a missing next level.
@@ -129,9 +130,14 @@ void CGame::KeyboardHandler() {
     m_pKeyboard->GetState();
     if (!m_levelLoaded) return;
 
+    // Visual-only accessibility toggle; does not affect stars or move count.
+    if (m_bGameStarted && m_pKeyboard->TriggerDown('V'))
+        m_visibilityEnabled = !m_visibilityEnabled;
+
     if (m_bGameWon) {
         if (m_pKeyboard->TriggerDown('R')) {
             m_obstacles.Reset();
+            m_exploration.Reset(m_obstacles);
             m_bGameWon = false;
             m_bGameStarted = true;
             m_allLevelsComplete = false;
@@ -150,6 +156,7 @@ void CGame::KeyboardHandler() {
     if (m_bGameLost) {
         if (m_pKeyboard->TriggerDown('R')) {
             m_obstacles.Reset();
+            m_exploration.Reset(m_obstacles);
             m_bGameLost = false;
             m_bGameStarted = true;
             m_facingHistory.clear();
@@ -206,6 +213,7 @@ void CGame::KeyboardHandler() {
 
     if (m_pKeyboard->TriggerDown('R')) {
         m_obstacles.Reset();
+        m_exploration.Reset(m_obstacles);
         m_facingHistory.clear();
         m_hintText.clear();
         m_primarySprite = eSprite::PrimaryCharaDown;
@@ -215,6 +223,7 @@ void CGame::KeyboardHandler() {
     if (m_pKeyboard->TriggerDown('Z')) {
         if (m_obstacles.Undo() && !m_facingHistory.empty()) {
             m_hintText.clear();
+            m_exploration.Refresh(m_obstacles);
             const auto previousFacing = m_facingHistory.back();
             m_facingHistory.pop_back();
             m_primarySprite = previousFacing.first;
@@ -311,6 +320,7 @@ void CGame::TryMove(int dr, int dc) {
             m_oppositeSprite
         );
         m_hintText.clear();
+        m_exploration.Refresh(m_obstacles);
     }
 }
 
@@ -359,7 +369,7 @@ void CGame::DrawStartScreen() {
         m_pRenderer->DrawScreenText("Blue moves in the opposite direction", Vector2(80, 245), Colors::White);
         m_pRenderer->DrawScreenText("Guide both astronauts to their goals", Vector2(80, 295), Colors::White);
         m_pRenderer->DrawScreenText("Push crates onto pressure plates", Vector2(80, 345), Colors::White);
-        m_pRenderer->DrawScreenText("Z: Undo    R: Reset    H: Hint", Vector2(80, 395), Colors::White);
+        m_pRenderer->DrawScreenText("Z: Undo    R: Reset    H: Hint    V: Fog", Vector2(80, 395), Colors::White);
         DrawMenuButton("BACK", 360, 115, 260, 72, 328);
     }
     else if (m_menuPage == MenuPage::Settings) {
@@ -474,6 +484,23 @@ void CGame::DrawGameGrid() {
             if (m_obstacles.IsCrate({ row, col })) DrawCrate(row, col);
 }
 
+void CGame::DrawVisibilityOverlay() {
+    if (!m_visibilityEnabled) return;
+    // Draw over the actors as well as goals and crates: unscouted secrets stay
+    // hidden until either astronaut approaches. The UI is drawn afterwards.
+    for (int row = 0; row < m_obstacles.Height(); ++row) {
+        for (int col = 0; col < m_obstacles.Width(); ++col) {
+            if (m_exploration.IsVisible(row, col)) continue;
+            if (m_exploration.IsExplored(row, col)) {
+                DrawTile(row, col, XMFLOAT4(0.14f, 0.19f, 0.30f, 0.87f));
+            }
+            else {
+                DrawTile(row, col, XMFLOAT4(0.025f, 0.035f, 0.075f, 1.0f));
+            }
+        }
+    }
+}
+
 void CGame::RenderFrame() {
     m_pRenderer->BeginFrame();
     if (!m_levelLoaded) {
@@ -487,6 +514,7 @@ void CGame::RenderFrame() {
         DrawGameGrid();
         DrawCharacter(m_primarySprite, m_obstacles.PrimaryPosition());
         DrawCharacter(m_oppositeSprite, m_obstacles.OppositePosition());
+        DrawVisibilityOverlay();
         std::string hud = "Level " + std::to_string(m_levelNumber) +
             "  Moves: " + std::to_string(m_obstacles.MoveCount());
 
@@ -497,8 +525,14 @@ void CGame::RenderFrame() {
             "  Best: " + (best >= 0 ? std::to_string(best) : "--");
         m_pRenderer->DrawScreenText(stats.c_str(), Vector2(38, 628), Colors::White);
         if (m_showControls) {
-            m_pRenderer->DrawScreenText("Z: Undo  R: Reset  H: Hint", Vector2(38, 591), Colors::White);
+            m_pRenderer->DrawScreenText("Z: Undo  R: Reset  H: Hint  V: Fog", Vector2(38, 591), Colors::White);
         }
+        const std::string visionHud = m_visibilityEnabled
+            ? "FLASHLIGHT ON  Scouted: " +
+                std::to_string(m_exploration.ExploredCount()) + "/" +
+                std::to_string(m_exploration.TotalCount())
+            : "FLASHLIGHT OFF  (V to enable)";
+        m_pRenderer->DrawScreenText(visionHud.c_str(), Vector2(38, 517), Colors::Cyan);
         if (!m_hintText.empty())
             m_pRenderer->DrawScreenText(m_hintText.c_str(), Vector2(38, 554), Colors::White);
         if (m_bGameWon) {
