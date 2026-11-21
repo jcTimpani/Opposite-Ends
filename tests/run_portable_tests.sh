@@ -32,3 +32,10 @@ VISION="${TMPDIR:-/tmp}/opposite_ends_visibility_tests"
     OppositeEnds/ExplorationMap.cpp OppositeEnds/ObstacleSystem.cpp \
     -o "$VISION"
 "$VISION"
+
+# Non-destructive ghost preview using the complete gameplay movement rules.
+PREVIEW="${TMPDIR:-/tmp}/opposite_ends_preview_tests"
+"$CXX" -std=c++14 -O2 -Wall -Wextra -pedantic \
+    tests/MovePreviewTests.cpp OppositeEnds/MovePreview.cpp \
+    OppositeEnds/ObstacleSystem.cpp -o "$PREVIEW"
+"$PREVIEW"
