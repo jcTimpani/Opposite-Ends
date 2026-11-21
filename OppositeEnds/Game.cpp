@@ -80,6 +80,7 @@ bool CGame::LoadLevel(int number) {
             m_oppositeSprite = eSprite::OppositeCharaDown;
             m_facingHistory.clear();
             m_hintText.clear();
+            m_previewDirection = '\0';
             m_levelFingerprint = LevelProgress::FingerprintFile(prefix + name.str());
             // Compute the shortest move count once per newly loaded board.
             // If search is capped, the win remains valid but is unrated.
@@ -143,6 +144,7 @@ void CGame::KeyboardHandler() {
             m_allLevelsComplete = false;
             m_facingHistory.clear();
             m_hintText.clear();
+            m_previewDirection = '\0';
             m_primarySprite = eSprite::PrimaryCharaDown;
             m_oppositeSprite = eSprite::OppositeCharaDown;
         }
@@ -159,6 +161,8 @@ void CGame::KeyboardHandler() {
             m_exploration.Reset(m_obstacles);
             m_bGameLost = false;
             m_bGameStarted = true;
+            m_previewDirection = '\0';
+            m_hintText.clear();
             m_facingHistory.clear();
             m_primarySprite = eSprite::PrimaryCharaDown;
             m_oppositeSprite = eSprite::OppositeCharaDown;
@@ -216,6 +220,7 @@ void CGame::KeyboardHandler() {
         m_exploration.Reset(m_obstacles);
         m_facingHistory.clear();
         m_hintText.clear();
+        m_previewDirection = '\0';
         m_primarySprite = eSprite::PrimaryCharaDown;
         m_oppositeSprite = eSprite::OppositeCharaDown;
         return;
@@ -223,6 +228,7 @@ void CGame::KeyboardHandler() {
     if (m_pKeyboard->TriggerDown('Z')) {
         if (m_obstacles.Undo() && !m_facingHistory.empty()) {
             m_hintText.clear();
+            m_previewDirection = '\0';
             m_exploration.Refresh(m_obstacles);
             const auto previousFacing = m_facingHistory.back();
             m_facingHistory.pop_back();
@@ -235,11 +241,13 @@ void CGame::KeyboardHandler() {
     // H asks the exact puzzle solver for one next move. It never moves
     // either player or modifies the undo history or move count.
     if (m_pKeyboard->TriggerDown('H')) {
+        m_previewDirection = '\0';
         const auto hint = PuzzleSolver::Solve(m_obstacles);
         if (hint.status == PuzzleSolver::Status::Solved) {
             m_hintText = hint.moves.empty() ? "Already solved" :
                 "Hint: " + std::string(1, hint.moves[0]) +
                 "  (" + std::to_string(hint.moves.size()) + " moves remaining)";
+            if (!hint.moves.empty()) m_previewDirection = hint.moves[0];
         }
         else if (hint.status == PuzzleSolver::Status::StateLimit) {
             m_hintText = "Hint: search limit reached";
@@ -320,6 +328,7 @@ void CGame::TryMove(int dr, int dc) {
             m_oppositeSprite
         );
         m_hintText.clear();
+        m_previewDirection = '\0';
         m_exploration.Refresh(m_obstacles);
     }
 }
@@ -501,6 +510,51 @@ void CGame::DrawVisibilityOverlay() {
     }
 }
 
+void CGame::DrawHintGhosts() {
+    if (m_previewDirection == '\0') return;
+    const MovePreview::Result hint = MovePreview::Simulate(m_obstacles, m_previewDirection);
+    if (!hint.accepted) return;
+
+    // Highlight simulated crate destinations as well as astronaut destinations.
+    for (const auto& crate : hint.movedCrates) {
+        DrawTile(crate.row, crate.col, XMFLOAT4(0.96f, 0.76f, 0.19f, 0.76f));
+    }
+
+    const auto ghost = [this](eSprite sprite, const GridPosition& location,
+        const XMFLOAT4& tint) {
+        if (location.row < 0 || location.col < 0 ||
+            location.row >= m_obstacles.Height() ||
+            location.col >= m_obstacles.Width()) return;
+        LSpriteDesc2D desc{};
+        desc.m_nSpriteIndex = static_cast<UINT>(sprite);
+        desc.m_vPos = CellCenter(location.row, location.col);
+        desc.m_fXScale = CHARACTER_SIZE / m_pRenderer->GetWidth(sprite);
+        desc.m_fYScale = CHARACTER_SIZE / m_pRenderer->GetHeight(sprite);
+        desc.m_f4Tint = tint;
+        m_pRenderer->Draw(&desc);
+    };
+
+    eSprite redSprite = eSprite::PrimaryCharaDown;
+    eSprite blueSprite = eSprite::OppositeCharaUp;
+    switch (m_previewDirection) {
+    case 'W': redSprite = eSprite::PrimaryCharaUp;
+        blueSprite = eSprite::OppositeCharaDown; break;
+    case 'A': redSprite = eSprite::PrimaryCharaLeft;
+        blueSprite = eSprite::OppositeCharaRight; break;
+    case 'S': redSprite = eSprite::PrimaryCharaDown;
+        blueSprite = eSprite::OppositeCharaUp; break;
+    case 'D': redSprite = eSprite::PrimaryCharaRight;
+        blueSprite = eSprite::OppositeCharaLeft; break;
+    default: return;
+    }
+    const GridPosition red = m_obstacles.PrimaryPosition();
+    const GridPosition blue = m_obstacles.OppositePosition();
+    if (red.row != hint.primary.row || red.col != hint.primary.col)
+        ghost(redSprite, hint.primary, XMFLOAT4(1.0f, 0.62f, 0.62f, 0.78f));
+    if (blue.row != hint.opposite.row || blue.col != hint.opposite.col)
+        ghost(blueSprite, hint.opposite, XMFLOAT4(0.55f, 0.84f, 1.0f, 0.78f));
+}
+
 void CGame::RenderFrame() {
     m_pRenderer->BeginFrame();
     if (!m_levelLoaded) {
@@ -515,6 +569,7 @@ void CGame::RenderFrame() {
         DrawCharacter(m_primarySprite, m_obstacles.PrimaryPosition());
         DrawCharacter(m_oppositeSprite, m_obstacles.OppositePosition());
         DrawVisibilityOverlay();
+        DrawHintGhosts();
         std::string hud = "Level " + std::to_string(m_levelNumber) +
             "  Moves: " + std::to_string(m_obstacles.MoveCount());
 
@@ -533,6 +588,13 @@ void CGame::RenderFrame() {
                 std::to_string(m_exploration.TotalCount())
             : "FLASHLIGHT OFF  (V to enable)";
         m_pRenderer->DrawScreenText(visionHud.c_str(), Vector2(38, 517), Colors::Cyan);
+        if (m_previewDirection != '\0') {
+            const auto ghost = MovePreview::Simulate(m_obstacles, m_previewDirection);
+            const char* message = ghost.wouldLose
+                ? "GHOST WARNING: this move would lose"
+                : "GHOST: translucent astronauts show the next hint move";
+            m_pRenderer->DrawScreenText(message, Vector2(38, 480), Colors::White);
+        }
         if (!m_hintText.empty())
             m_pRenderer->DrawScreenText(m_hintText.c_str(), Vector2(38, 554), Colors::White);
         if (m_bGameWon) {

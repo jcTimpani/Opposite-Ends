@@ -8,6 +8,7 @@
 #include "PuzzleSolver.h"
 #include "LevelProgress.h"
 #include "ExplorationMap.h"
+#include "MovePreview.h"
 
 #include <chrono>
 #include <cstdint>
@@ -73,6 +74,7 @@ private:
     bool m_showControls = true;
     bool m_visibilityEnabled = true; // V toggles flashlight fog without changing puzzle rules.
     ExplorationMap m_exploration;
+    char m_previewDirection = '\0'; // Solver's first move, never played automatically.
 
     void DrawStartScreen();
 
@@ -124,6 +126,7 @@ private:
 
     void DrawGameGrid();
     void DrawVisibilityOverlay();
+    void DrawHintGhosts();
 
     void DrawTile(
         int row,
