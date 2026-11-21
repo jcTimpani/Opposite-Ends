@@ -37,5 +37,5 @@ VISION="${TMPDIR:-/tmp}/opposite_ends_visibility_tests"
 PREVIEW="${TMPDIR:-/tmp}/opposite_ends_preview_tests"
 "$CXX" -std=c++14 -O2 -Wall -Wextra -pedantic \
     tests/MovePreviewTests.cpp OppositeEnds/MovePreview.cpp \
-    OppositeEnds/ObstacleSystem.cpp -o "$PREVIEW"
+    OppositeEnds/ObstacleSystem.cpp OppositeEnds/PuzzleSolver.cpp -o "$PREVIEW"
 "$PREVIEW"

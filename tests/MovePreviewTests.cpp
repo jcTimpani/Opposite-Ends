@@ -1,4 +1,5 @@
 #include "../OppositeEnds/MovePreview.h"
+#include "../OppositeEnds/PuzzleSolver.h"
 
 #include <cassert>
 #include <iostream>
@@ -63,9 +64,23 @@ static void TestBlockedAndLossPreview() {
     assert(board.MoveCount() == 0);
 }
 
+static void TestSolverHintMatchesPreview() {
+    ObstacleSystem board;
+    assert(board.LoadFromText("......\n.r.c..\n..h.b.\n......\n"));
+    const auto hint = PuzzleSolver::Solve(board);
+    assert(hint.status == PuzzleSolver::Status::Solved);
+    assert(!hint.moves.empty());
+    const auto ghost = MovePreview::Simulate(board, hint.moves[0]);
+    assert(ghost.accepted);
+    assert(At(ghost.primary, 1, 2));
+    assert(At(ghost.opposite, 2, 3));
+    assert(board.MoveCount() == 0);
+}
+
 int main() {
     TestMirroredPreviewDoesNotMoveBoard();
     TestCrateGateAndIcePreview();
     TestBlockedAndLossPreview();
+    TestSolverHintMatchesPreview();
     std::cout << "Ghost move previews, crates, ice and no-mutation tests passed.\n";
 }
