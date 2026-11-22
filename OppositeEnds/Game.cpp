@@ -515,7 +515,9 @@ void CGame::DrawHintGhosts() {
     const MovePreview::Result hint = MovePreview::Simulate(m_obstacles, m_previewDirection);
     if (!hint.accepted) return;
 
-    // Highlight simulated crate destinations as well as astronaut destinations.
+    // Indicate where crates are leaving as well as where they will land.
+    for (const auto& source : hint.movedCrateSources)
+        DrawTile(source.row, source.col, XMFLOAT4(0.92f, 0.38f, 0.44f, 0.70f));
     for (const auto& crate : hint.movedCrates) {
         DrawTile(crate.row, crate.col, XMFLOAT4(0.96f, 0.76f, 0.19f, 0.76f));
     }
@@ -555,6 +557,40 @@ void CGame::DrawHintGhosts() {
         ghost(blueSprite, hint.opposite, XMFLOAT4(0.55f, 0.84f, 1.0f, 0.78f));
 }
 
+void CGame::DrawRouteOverlay() {
+    // A numbered sequence of translucent astronaut positions. Predicted route
+    // positions are computed from a COPY, never from the live board.
+    for (std::size_t i = 0; i < m_routeSteps.size(); ++i) {
+        const auto& step = m_routeSteps[i];
+        const float opacity = 0.70f - 0.12f * static_cast<float>(i);
+        const auto drawStep = [this, i, opacity](const GridPosition& pos,
+            eSprite sprite, const XMFLOAT4& tint) {
+            if (pos.row < 0 || pos.col < 0 ||
+                pos.row >= m_obstacles.Height() || pos.col >= m_obstacles.Width())
+                return;
+            LSpriteDesc2D desc{};
+            desc.m_nSpriteIndex = static_cast<UINT>(sprite);
+            desc.m_vPos = CellCenter(pos.row, pos.col);
+            desc.m_fXScale = CHARACTER_SIZE * 0.63f / m_pRenderer->GetWidth(sprite);
+            desc.m_fYScale = CHARACTER_SIZE * 0.63f / m_pRenderer->GetHeight(sprite);
+            desc.m_f4Tint = XMFLOAT4(tint.x, tint.y, tint.z, opacity);
+            m_pRenderer->Draw(&desc);
+            const Vector2 center = CellCenter(pos.row, pos.col);
+            const std::string number = std::to_string(i + 1);
+            m_pRenderer->DrawScreenText(number.c_str(),
+                Vector2(center.x - 7.0f, SCREEN_HEIGHT - center.y - 14.0f), Colors::White);
+        };
+        for (const auto& source : step.crateSources)
+            DrawTile(source.row, source.col, XMFLOAT4(0.85f, 0.36f, 0.36f, 0.38f));
+        for (const auto& dest : step.crateDestinations)
+            DrawTile(dest.row, dest.col, XMFLOAT4(0.95f, 0.78f, 0.22f, 0.42f));
+        drawStep(step.primary, eSprite::PrimaryCharaDown,
+            XMFLOAT4(1.0f, 0.35f, 0.35f, opacity));
+        drawStep(step.opposite, eSprite::OppositeCharaUp,
+            XMFLOAT4(0.40f, 0.78f, 1.0f, opacity));
+    }
+}
+
 void CGame::RenderFrame() {
     m_pRenderer->BeginFrame();
     if (!m_levelLoaded) {
@@ -569,6 +605,7 @@ void CGame::RenderFrame() {
         DrawCharacter(m_primarySprite, m_obstacles.PrimaryPosition());
         DrawCharacter(m_oppositeSprite, m_obstacles.OppositePosition());
         DrawVisibilityOverlay();
+        DrawRouteOverlay();
         DrawHintGhosts();
         std::string hud = "Level " + std::to_string(m_levelNumber) +
             "  Moves: " + std::to_string(m_obstacles.MoveCount());

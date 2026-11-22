@@ -9,6 +9,7 @@
 #include "LevelProgress.h"
 #include "ExplorationMap.h"
 #include "MovePreview.h"
+#include "RoutePreview.h"
 
 #include <chrono>
 #include <cstdint>
@@ -75,6 +76,8 @@ private:
     bool m_visibilityEnabled = true; // V toggles flashlight fog without changing puzzle rules.
     ExplorationMap m_exploration;
     char m_previewDirection = '\0'; // Solver's first move, never played automatically.
+    std::vector<RoutePreview::Step> m_routeSteps; // Four-step read-only ghost trail.
+    std::string m_routeStatus;
 
     void DrawStartScreen();
 
@@ -127,6 +130,7 @@ private:
     void DrawGameGrid();
     void DrawVisibilityOverlay();
     void DrawHintGhosts();
+    void DrawRouteOverlay();
 
     void DrawTile(
         int row,
