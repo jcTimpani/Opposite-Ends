@@ -6,12 +6,18 @@
 #include <sstream>
 #include <string>
 
+void CGame::ClearRoutePreview() {
+    m_routeSteps.clear();
+    m_routeStatus.clear();
+}
+
 void CGame::Initialize() {
     m_pRenderer = new LSpriteRenderer(eSpriteMode::Batched2D);
     m_pRenderer->Initialize(eSprite::Size);
     const XMVECTORF32 background = { 0.05f, 0.06f, 0.10f, 1.0f };
     m_pRenderer->SetBgColor(background);
     LoadImages();
+    m_progress.Load("OppositeEnds_scores.txt");
     m_levelLoaded = LoadLevel(1);
     m_bGameStarted = false;
     m_bGameWon = false;
@@ -79,6 +85,17 @@ bool CGame::LoadLevel(int number) {
             m_oppositeSprite = eSprite::OppositeCharaDown;
             m_facingHistory.clear();
             m_hintText.clear();
+            m_previewDirection = '\0';
+            ClearRoutePreview();
+            m_levelFingerprint = LevelProgress::FingerprintFile(prefix + name.str());
+            // Compute the shortest move count once per newly loaded board.
+            // If search is capped, the win remains valid but is unrated.
+            const auto parSearch = PuzzleSolver::Solve(m_obstacles, 20000);
+            m_levelPar = parSearch.status == PuzzleSolver::Status::Solved
+                ? static_cast<int>(parSearch.moves.size()) : -1;
+            m_winStars = 0;
+            m_scoreSaveFailed = false;
+            m_exploration.Reset(m_obstacles);
             return true;
         }
         // A found but invalid file is an error, not a missing next level.
@@ -120,14 +137,21 @@ void CGame::KeyboardHandler() {
     m_pKeyboard->GetState();
     if (!m_levelLoaded) return;
 
+    // Visual-only accessibility toggle; does not affect stars or move count.
+    if (m_bGameStarted && m_pKeyboard->TriggerDown('V'))
+        m_visibilityEnabled = !m_visibilityEnabled;
+
     if (m_bGameWon) {
         if (m_pKeyboard->TriggerDown('R')) {
             m_obstacles.Reset();
+            m_exploration.Reset(m_obstacles);
             m_bGameWon = false;
             m_bGameStarted = true;
             m_allLevelsComplete = false;
             m_facingHistory.clear();
             m_hintText.clear();
+            m_previewDirection = '\0';
+            ClearRoutePreview();
             m_primarySprite = eSprite::PrimaryCharaDown;
             m_oppositeSprite = eSprite::OppositeCharaDown;
         }
@@ -141,8 +165,12 @@ void CGame::KeyboardHandler() {
     if (m_bGameLost) {
         if (m_pKeyboard->TriggerDown('R')) {
             m_obstacles.Reset();
+            m_exploration.Reset(m_obstacles);
             m_bGameLost = false;
             m_bGameStarted = true;
+            m_previewDirection = '\0';
+            ClearRoutePreview();
+            m_hintText.clear();
             m_facingHistory.clear();
             m_primarySprite = eSprite::PrimaryCharaDown;
             m_oppositeSprite = eSprite::OppositeCharaDown;
@@ -197,8 +225,11 @@ void CGame::KeyboardHandler() {
 
     if (m_pKeyboard->TriggerDown('R')) {
         m_obstacles.Reset();
+        m_exploration.Reset(m_obstacles);
         m_facingHistory.clear();
         m_hintText.clear();
+        m_previewDirection = '\0';
+        ClearRoutePreview();
         m_primarySprite = eSprite::PrimaryCharaDown;
         m_oppositeSprite = eSprite::OppositeCharaDown;
         return;
@@ -206,6 +237,9 @@ void CGame::KeyboardHandler() {
     if (m_pKeyboard->TriggerDown('Z')) {
         if (m_obstacles.Undo() && !m_facingHistory.empty()) {
             m_hintText.clear();
+            m_previewDirection = '\0';
+            ClearRoutePreview();
+            m_exploration.Refresh(m_obstacles);
             const auto previousFacing = m_facingHistory.back();
             m_facingHistory.pop_back();
             m_primarySprite = previousFacing.first;
@@ -217,17 +251,46 @@ void CGame::KeyboardHandler() {
     // H asks the exact puzzle solver for one next move. It never moves
     // either player or modifies the undo history or move count.
     if (m_pKeyboard->TriggerDown('H')) {
+        m_previewDirection = '\0';
         const auto hint = PuzzleSolver::Solve(m_obstacles);
         if (hint.status == PuzzleSolver::Status::Solved) {
             m_hintText = hint.moves.empty() ? "Already solved" :
                 "Hint: " + std::string(1, hint.moves[0]) +
                 "  (" + std::to_string(hint.moves.size()) + " moves remaining)";
+            if (!hint.moves.empty()) m_previewDirection = hint.moves[0];
         }
         else if (hint.status == PuzzleSolver::Status::StateLimit) {
             m_hintText = "Hint: search limit reached";
         }
         else {
             m_hintText = "Hint: no solution from here";
+        }
+        return;
+    }
+
+    // P previews up to four solver moves without modifying the actual board.
+    // Press P again to hide the trail. A real move, Undo or Reset invalidates it.
+    if (m_pKeyboard->TriggerDown('P')) {
+        if (!m_routeSteps.empty()) {
+            ClearRoutePreview();
+        }
+        else {
+            const auto route = PuzzleSolver::Solve(m_obstacles);
+            if (route.status == PuzzleSolver::Status::Solved && !route.moves.empty()) {
+                const auto prediction = RoutePreview::Predict(m_obstacles, route.moves);
+                m_routeSteps = prediction.steps;
+                const std::string shown = route.moves.substr(0, m_routeSteps.size());
+                m_routeStatus = "ROUTE: " + shown + " (" +
+                    std::to_string(route.moves.size()) + " moves to goal)";
+            }
+            else if (route.status == PuzzleSolver::Status::StateLimit) {
+                m_routeStatus = "ROUTE: solver state limit reached";
+            }
+            else {
+                m_routeStatus = route.moves.empty() &&
+                    route.status == PuzzleSolver::Status::Solved
+                    ? "ROUTE: already solved" : "ROUTE: no solution from here";
+            }
         }
         return;
     }
@@ -302,6 +365,9 @@ void CGame::TryMove(int dr, int dc) {
             m_oppositeSprite
         );
         m_hintText.clear();
+        m_previewDirection = '\0';
+        ClearRoutePreview();
+        m_exploration.Refresh(m_obstacles);
     }
 }
 
@@ -350,7 +416,7 @@ void CGame::DrawStartScreen() {
         m_pRenderer->DrawScreenText("Blue moves in the opposite direction", Vector2(80, 245), Colors::White);
         m_pRenderer->DrawScreenText("Guide both astronauts to their goals", Vector2(80, 295), Colors::White);
         m_pRenderer->DrawScreenText("Push crates onto pressure plates", Vector2(80, 345), Colors::White);
-        m_pRenderer->DrawScreenText("Z: Undo    R: Reset    H: Hint", Vector2(80, 395), Colors::White);
+        m_pRenderer->DrawScreenText("Z: Undo  R: Reset  H: Hint  V: Fog  P: Route", Vector2(80, 395), Colors::White);
         DrawMenuButton("BACK", 360, 115, 260, 72, 328);
     }
     else if (m_menuPage == MenuPage::Settings) {
@@ -465,6 +531,104 @@ void CGame::DrawGameGrid() {
             if (m_obstacles.IsCrate({ row, col })) DrawCrate(row, col);
 }
 
+void CGame::DrawVisibilityOverlay() {
+    if (!m_visibilityEnabled) return;
+    // Draw over the actors as well as goals and crates: unscouted secrets stay
+    // hidden until either astronaut approaches. The UI is drawn afterwards.
+    for (int row = 0; row < m_obstacles.Height(); ++row) {
+        for (int col = 0; col < m_obstacles.Width(); ++col) {
+            if (m_exploration.IsVisible(row, col)) continue;
+            if (m_exploration.IsExplored(row, col)) {
+                DrawTile(row, col, XMFLOAT4(0.14f, 0.19f, 0.30f, 0.87f));
+            }
+            else {
+                DrawTile(row, col, XMFLOAT4(0.025f, 0.035f, 0.075f, 1.0f));
+            }
+        }
+    }
+}
+
+void CGame::DrawHintGhosts() {
+    if (m_previewDirection == '\0') return;
+    const MovePreview::Result hint = MovePreview::Simulate(m_obstacles, m_previewDirection);
+    if (!hint.accepted) return;
+
+    // Indicate where crates are leaving as well as where they will land.
+    for (const auto& source : hint.movedCrateSources)
+        DrawTile(source.row, source.col, XMFLOAT4(0.92f, 0.38f, 0.44f, 0.70f));
+    for (const auto& crate : hint.movedCrates) {
+        DrawTile(crate.row, crate.col, XMFLOAT4(0.96f, 0.76f, 0.19f, 0.76f));
+    }
+
+    const auto ghost = [this](eSprite sprite, const GridPosition& location,
+        const XMFLOAT4& tint) {
+        if (location.row < 0 || location.col < 0 ||
+            location.row >= m_obstacles.Height() ||
+            location.col >= m_obstacles.Width()) return;
+        LSpriteDesc2D desc{};
+        desc.m_nSpriteIndex = static_cast<UINT>(sprite);
+        desc.m_vPos = CellCenter(location.row, location.col);
+        desc.m_fXScale = CHARACTER_SIZE / m_pRenderer->GetWidth(sprite);
+        desc.m_fYScale = CHARACTER_SIZE / m_pRenderer->GetHeight(sprite);
+        desc.m_f4Tint = tint;
+        m_pRenderer->Draw(&desc);
+    };
+
+    eSprite redSprite = eSprite::PrimaryCharaDown;
+    eSprite blueSprite = eSprite::OppositeCharaUp;
+    switch (m_previewDirection) {
+    case 'W': redSprite = eSprite::PrimaryCharaUp;
+        blueSprite = eSprite::OppositeCharaDown; break;
+    case 'A': redSprite = eSprite::PrimaryCharaLeft;
+        blueSprite = eSprite::OppositeCharaRight; break;
+    case 'S': redSprite = eSprite::PrimaryCharaDown;
+        blueSprite = eSprite::OppositeCharaUp; break;
+    case 'D': redSprite = eSprite::PrimaryCharaRight;
+        blueSprite = eSprite::OppositeCharaLeft; break;
+    default: return;
+    }
+    const GridPosition red = m_obstacles.PrimaryPosition();
+    const GridPosition blue = m_obstacles.OppositePosition();
+    if (red.row != hint.primary.row || red.col != hint.primary.col)
+        ghost(redSprite, hint.primary, XMFLOAT4(1.0f, 0.62f, 0.62f, 0.78f));
+    if (blue.row != hint.opposite.row || blue.col != hint.opposite.col)
+        ghost(blueSprite, hint.opposite, XMFLOAT4(0.55f, 0.84f, 1.0f, 0.78f));
+}
+
+void CGame::DrawRouteOverlay() {
+    // A numbered sequence of translucent astronaut positions. Predicted route
+    // positions are computed from a COPY, never from the live board.
+    for (std::size_t i = 0; i < m_routeSteps.size(); ++i) {
+        const auto& step = m_routeSteps[i];
+        const float opacity = 0.70f - 0.12f * static_cast<float>(i);
+        const auto drawStep = [this, i, opacity](const GridPosition& pos,
+            eSprite sprite, const XMFLOAT4& tint) {
+            if (pos.row < 0 || pos.col < 0 ||
+                pos.row >= m_obstacles.Height() || pos.col >= m_obstacles.Width())
+                return;
+            LSpriteDesc2D desc{};
+            desc.m_nSpriteIndex = static_cast<UINT>(sprite);
+            desc.m_vPos = CellCenter(pos.row, pos.col);
+            desc.m_fXScale = CHARACTER_SIZE * 0.63f / m_pRenderer->GetWidth(sprite);
+            desc.m_fYScale = CHARACTER_SIZE * 0.63f / m_pRenderer->GetHeight(sprite);
+            desc.m_f4Tint = XMFLOAT4(tint.x, tint.y, tint.z, opacity);
+            m_pRenderer->Draw(&desc);
+            const Vector2 center = CellCenter(pos.row, pos.col);
+            const std::string number = std::to_string(i + 1);
+            m_pRenderer->DrawScreenText(number.c_str(),
+                Vector2(center.x - 7.0f, SCREEN_HEIGHT - center.y - 14.0f), Colors::White);
+        };
+        for (const auto& source : step.crateSources)
+            DrawTile(source.row, source.col, XMFLOAT4(0.85f, 0.36f, 0.36f, 0.38f));
+        for (const auto& dest : step.crateDestinations)
+            DrawTile(dest.row, dest.col, XMFLOAT4(0.95f, 0.78f, 0.22f, 0.42f));
+        drawStep(step.primary, eSprite::PrimaryCharaDown,
+            XMFLOAT4(1.0f, 0.35f, 0.35f, opacity));
+        drawStep(step.opposite, eSprite::OppositeCharaUp,
+            XMFLOAT4(0.40f, 0.78f, 1.0f, opacity));
+    }
+}
+
 void CGame::RenderFrame() {
     m_pRenderer->BeginFrame();
     if (!m_levelLoaded) {
@@ -478,21 +642,53 @@ void CGame::RenderFrame() {
         DrawGameGrid();
         DrawCharacter(m_primarySprite, m_obstacles.PrimaryPosition());
         DrawCharacter(m_oppositeSprite, m_obstacles.OppositePosition());
+        DrawVisibilityOverlay();
+        DrawRouteOverlay();
+        DrawHintGhosts();
         std::string hud = "Level " + std::to_string(m_levelNumber) +
             "  Moves: " + std::to_string(m_obstacles.MoveCount());
 
         m_pRenderer->DrawScreenText(hud.c_str(), Vector2(38, 666), Colors::White);
-        // Keep the labels on separate short lines so they remain in the 720px window.
+        const int best = m_progress.BestMoves(m_levelNumber, m_levelFingerprint);
+        const std::string stats = "Par: " +
+            (m_levelPar >= 0 ? std::to_string(m_levelPar) : "?") +
+            "  Best: " + (best >= 0 ? std::to_string(best) : "--");
+        m_pRenderer->DrawScreenText(stats.c_str(), Vector2(38, 628), Colors::White);
         if (m_showControls) {
-            m_pRenderer->DrawScreenText("Z: Undo  R: Reset  H: Hint", Vector2(38, 628), Colors::White);
+            m_pRenderer->DrawScreenText("Z: Undo  R: Reset  H: Hint  V: Fog  P: Route", Vector2(38, 591), Colors::White);
+        }
+        const int total = m_exploration.TotalCount();
+        const int exploredPercent = total > 0
+            ? (100 * m_exploration.ExploredCount()) / total : 0;
+        const std::string visionHud = m_visibilityEnabled
+            ? "FLASHLIGHT ON  Scouted: " +
+                std::to_string(m_exploration.ExploredCount()) + "/" +
+                std::to_string(total) + " (" +
+                std::to_string(exploredPercent) + "%)"
+            : "FLASHLIGHT OFF  (V to enable)";
+        m_pRenderer->DrawScreenText(visionHud.c_str(), Vector2(38, 517), Colors::Cyan);
+        if (m_previewDirection != '\0') {
+            const auto ghost = MovePreview::Simulate(m_obstacles, m_previewDirection);
+            const char* message = ghost.wouldLose
+                ? "GHOST WARNING: this move would lose"
+                : "GHOST: translucent astronauts show the next hint move";
+            m_pRenderer->DrawScreenText(message, Vector2(38, 480), Colors::White);
         }
         if (!m_hintText.empty())
-            m_pRenderer->DrawScreenText(m_hintText.c_str(), Vector2(38, 591), Colors::White);
+            m_pRenderer->DrawScreenText(m_hintText.c_str(), Vector2(38, 554), Colors::White);
+        if (!m_routeStatus.empty())
+            m_pRenderer->DrawScreenText(m_routeStatus.c_str(), Vector2(38, 443), Colors::Cyan);
         if (m_bGameWon) {
             const char* message = m_allLevelsComplete ? "ALL LEVELS COMPLETE!" :
                 (!m_levelError.empty() ? "NEXT LEVEL FILE INVALID" :
                     "LEVEL COMPLETE! ENTER: NEXT");
             m_pRenderer->DrawScreenText(message, Vector2(130, 355), Colors::White);
+            const std::string rating = m_winStars > 0
+                ? "Stars: " + std::to_string(m_winStars) + "/3"
+                : "Stars: unavailable (no par)";
+            m_pRenderer->DrawScreenText(rating.c_str(), Vector2(130, 315), Colors::White);
+            if (m_scoreSaveFailed)
+                m_pRenderer->DrawScreenText("Best score not saved", Vector2(130, 275), Colors::White);
         }
         if (isGameLost()) {
             m_pRenderer->DrawScreenText("GAME LOST! R: RESET", Vector2(130, 355), Colors::White);
@@ -515,13 +711,21 @@ void CGame::ProcessFrame() {
 bool CGame::IsGameWon() const { return m_obstacles.IsWon(); }
 
 void CGame::GameWon() {
+    ClearRoutePreview();
     m_bGameWon = true;
     m_bGameLost = false;
+    m_winStars = LevelProgress::StarsFor(m_obstacles.MoveCount(), m_levelPar);
+    m_progress.RecordCompletion(
+        m_levelNumber, m_levelFingerprint, m_obstacles.MoveCount());
+    // Retry even if no new record was set: the previous save may have failed.
+    m_scoreSaveFailed = m_levelFingerprint == 0 ||
+        !m_progress.Save("OppositeEnds_scores.txt");
 }
 
 bool CGame::isGameLost() const { return m_obstacles.IsLost(); }
 
 void CGame::GameLost() {
+    ClearRoutePreview();
     m_bGameLost = true;
     m_bGameWon = false;
 }
