@@ -12,6 +12,10 @@ bool ExplorationMap::IsExplored(int row, int col) const {
 void ExplorationMap::Reset(const ObstacleSystem& board, int radius) {
     m_radius = std::max(0, radius);
     m_exploredCount = 0;
+    m_totalCount = 0;
+    for (int row = 0; row < board.Height(); ++row)
+        for (int col = 0; col < board.Width(); ++col)
+            if (!board.IsEmpty({row, col})) ++m_totalCount;
     m_explored.assign(static_cast<std::size_t>(board.Width() * board.Height()), 0);
     m_vision.Calculate(board, m_radius);
     Refresh(board);
@@ -27,7 +31,8 @@ void ExplorationMap::Refresh(const ObstacleSystem& board) {
     for (int row = 0; row < board.Height(); ++row) {
         for (int col = 0; col < board.Width(); ++col) {
             const std::size_t index = static_cast<std::size_t>(row * board.Width() + col);
-            if (m_vision.IsVisible(row, col) && !m_explored[index]) {
+            if (!board.IsEmpty({row, col}) &&
+                m_vision.IsVisible(row, col) && !m_explored[index]) {
                 m_explored[index] = 1;
                 ++m_exploredCount;
             }

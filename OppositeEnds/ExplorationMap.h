@@ -14,11 +14,13 @@ public:
     bool IsVisible(int row, int col) const { return m_vision.IsVisible(row, col); }
     bool IsExplored(int row, int col) const;
     int ExploredCount() const { return m_exploredCount; }
-    int TotalCount() const { return m_vision.Width() * m_vision.Height(); }
+    // Void cells ('-') are not playable or explorable, so never count them.
+    int TotalCount() const { return m_totalCount; }
 
 private:
     VisibilitySystem m_vision;
     std::vector<unsigned char> m_explored;
     int m_radius = VisibilitySystem::kDefaultRadius;
     int m_exploredCount = 0;
+    int m_totalCount = 0;
 };
