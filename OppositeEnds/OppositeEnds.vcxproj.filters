@@ -30,6 +30,9 @@
     <ClCompile Include="VisibilitySystem.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="RoutePreview.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="MovePreview.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -54,6 +57,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="VisibilitySystem.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="RoutePreview.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="MovePreview.h">

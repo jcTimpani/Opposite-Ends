@@ -39,3 +39,11 @@ PREVIEW="${TMPDIR:-/tmp}/opposite_ends_preview_tests"
     tests/MovePreviewTests.cpp OppositeEnds/MovePreview.cpp \
     OppositeEnds/ObstacleSystem.cpp OppositeEnds/PuzzleSolver.cpp -o "$PREVIEW"
 "$PREVIEW"
+
+# Short multi-step route forecasting is pure C++14 and never changes live game state.
+ROUTE="${TMPDIR:-/tmp}/opposite_ends_route_tests"
+"$CXX" -std=c++14 -O2 -Wall -Wextra -pedantic \
+    tests/RoutePreviewTests.cpp OppositeEnds/RoutePreview.cpp \
+    OppositeEnds/MovePreview.cpp OppositeEnds/ObstacleSystem.cpp \
+    OppositeEnds/PuzzleSolver.cpp -o "$ROUTE"
+"$ROUTE"

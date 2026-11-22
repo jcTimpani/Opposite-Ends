@@ -140,6 +140,7 @@ $(DIRECTXTK12_DIR)\Bin\Desktop_2022_Win10\x64\$(Configuration);
     <ClCompile Include="VisibilitySystem.cpp" />
     <ClCompile Include="ExplorationMap.cpp" />
     <ClCompile Include="MovePreview.cpp" />
+    <ClCompile Include="RoutePreview.cpp" />
     <ClCompile Include="Main.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -150,6 +151,7 @@ $(DIRECTXTK12_DIR)\Bin\Desktop_2022_Win10\x64\$(Configuration);
     <ClInclude Include="VisibilitySystem.h" />
     <ClInclude Include="ExplorationMap.h" />
     <ClInclude Include="MovePreview.h" />
+    <ClInclude Include="RoutePreview.h" />
     <ClInclude Include="GameDefines.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
