@@ -26,6 +26,8 @@ MovePreview::Result MovePreview::Simulate(const ObstacleSystem& board, char dire
             const Position pos{ row, col };
             if (predicted.IsCrate(pos) && !board.IsCrate(pos))
                 result.movedCrates.push_back(pos);
+            if (board.IsCrate(pos) && !predicted.IsCrate(pos))
+                result.movedCrateSources.push_back(pos);
         }
     }
     return result;

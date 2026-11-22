@@ -34,6 +34,8 @@ static void TestCrateGateAndIcePreview() {
         "........\n"));
     const auto preview = MovePreview::Simulate(board, 'D');
     assert(preview.accepted && preview.movedCrates.size() == 1);
+    assert(preview.movedCrateSources.size() == 1);
+    assert(At(preview.movedCrateSources.front(), 1, 2));
     assert(At(preview.movedCrates[0], 1, 3));
     assert(!board.IsDoorOpen());
     assert(board.IsCrate({1, 2}));

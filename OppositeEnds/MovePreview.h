@@ -17,6 +17,8 @@ public:
         Position primary{0, 0};
         Position opposite{0, 0};
         std::vector<Position> movedCrates;
+        // The original cells vacated by a pushed crate, for source/destination highlighting.
+        std::vector<Position> movedCrateSources;
     };
 
     static Result Simulate(const ObstacleSystem& board, char direction);
