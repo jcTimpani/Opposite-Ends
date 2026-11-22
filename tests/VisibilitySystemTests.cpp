@@ -70,9 +70,35 @@ static void TestExploredMemoryUndoAndReset() {
     assert(!exploration.IsExplored(-1, 0));
 }
 
+
+static void TestVoidCellsExcludedFromProgress() {
+    ObstacleSystem board;
+    assert(board.LoadFromText(
+        "r..--.c\n"
+        "...--..\n"
+        "h..--.b\n"));
+    ExplorationMap exploration;
+    exploration.Reset(board, 1);
+    assert(exploration.TotalCount() == 15); // 21 cells, six are void.
+    assert(exploration.ExploredCount() > 0);
+    assert(exploration.ExploredCount() <= 15);
+    assert(!exploration.IsExplored(0, 3));
+    assert(!exploration.IsExplored(1, 4));
+    assert(board.TryMove(0, 1));
+    exploration.Refresh(board);
+    assert(exploration.ExploredCount() <= exploration.TotalCount());
+    assert(!exploration.IsExplored(2, 3));
+    assert(board.Undo());
+    exploration.Refresh(board);
+    assert(exploration.TotalCount() == 15);
+    exploration.Reset(board, 1);
+    assert(exploration.TotalCount() == 15);
+}
+
 int main() {
     TestBothAstronautsAndWallOcclusion();
     TestClosedDoorBlocksVision();
     TestExploredMemoryUndoAndReset();
+    TestVoidCellsExcludedFromProgress();
     std::cout << "Visibility, occlusion, dual-astronaut vision and exploration tests passed.\n";
 }
