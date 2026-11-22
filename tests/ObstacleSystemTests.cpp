@@ -1,6 +1,5 @@
 // Portable regression tests for the text-file based puzzle system.
-// clang++ -std=c++14 -Wall -Wextra -pedantic tests/ObstacleSystemTests.cpp \
-//   OppositeEnds/ObstacleSystem.cpp OppositeEnds/PuzzleSolver.cpp -o /tmp/ops_tests && /tmp/ops_tests
+// Build note: this test is compiled by tests/run_portable_tests.sh.
 #include "../OppositeEnds/ObstacleSystem.h"
 #include "../OppositeEnds/PuzzleSolver.h"
 

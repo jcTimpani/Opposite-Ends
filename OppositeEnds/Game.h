@@ -78,6 +78,7 @@ private:
     char m_previewDirection = '\0'; // Solver's first move, never played automatically.
     std::vector<RoutePreview::Step> m_routeSteps; // Four-step read-only ghost trail.
     std::string m_routeStatus;
+    void ClearRoutePreview();
 
     void DrawStartScreen();
 
