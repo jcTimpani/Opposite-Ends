@@ -50,6 +50,9 @@ bool ObstacleSystem::LoadFromText(const std::string& text, std::string* error) {
     for (int row = 0; row < static_cast<int>(tiles.size()); ++row) {
         for (int col = 0; col < static_cast<int>(tiles[row].size()); ++col) {
             const Position pos{ row, col };
+
+			char other = tiles[row][col];
+
             switch (tiles[row][col]) {
             // '.' is a tile
             case '.': case 'w': break;
@@ -63,8 +66,23 @@ bool ObstacleSystem::LoadFromText(const std::string& text, std::string* error) {
 			case '-': break; // empty space, not a tile
             case 'i': break; // ice tile
             default:
-                return Fail(error, "Unknown tile at row " + std::to_string(row + 1) +
-                    ", column " + std::to_string(col + 1));
+				// if char is lowercase it is a portal if it is uppercase it is a portal destination
+                if (other != ' ' && other != '\t') {
+                    if (std::islower(other)) {
+                        break; // Portal
+                    }
+                    else if (std::isupper(other)) {
+                        break; // Portal destination
+                    }
+                    else {
+                        return Fail(error, "Unknown tile at row " + std::to_string(row + 1) +
+                            ", column " + std::to_string(col + 1));
+                    }
+                }
+                else {
+                    return Fail(error, "Unknown tile at row " + std::to_string(row + 1) +
+                        ", column " + std::to_string(col + 1));
+                }
             }
         }
     }
@@ -113,6 +131,20 @@ bool ObstacleSystem::IsWall(const Position& pos) const {
 
 bool ObstacleSystem::IsIceTile(const Position& pos) const {
     return InBounds(pos) && m_tiles[pos.row][pos.col] == 'i';
+}
+
+bool ObstacleSystem::IsPortal(const Position& pos) const {
+    if (!InBounds(pos)) { return false; }
+
+	return (std::islower(m_tiles[pos.row][pos.col]) && !IsIceTile(pos) && !IsWall(pos) && !IsCrateStart(pos) && !IsPrimaryStart(pos) 
+        && !IsOppositeStart(pos) && !IsPrimaryGoal(pos) && !IsOppositeGoal(pos) && !IsDoor(pos) && !IsPlate(pos) && !IsTile(pos));
+}
+
+bool ObstacleSystem::IsPortalDestination(const Position& pos) const {
+    if (!InBounds(pos)) { return false; }
+
+    return (std::isupper(m_tiles[pos.row][pos.col]) && !IsIceTile(pos) && !IsWall(pos) && !IsCrateStart(pos) && !IsPrimaryStart(pos)
+        && !IsOppositeStart(pos) && !IsPrimaryGoal(pos) && !IsOppositeGoal(pos) && !IsDoor(pos) && !IsPlate(pos) && !IsTile(pos));
 }
 
 bool ObstacleSystem::IsPrimaryGoal(const Position& pos) const {
@@ -184,6 +216,21 @@ int ObstacleSystem::FindCrate(const Position& pos) const {
 
 bool ObstacleSystem::IsCrate(const Position& pos) const { return FindCrate(pos) >= 0; }
 
+char ObstacleSystem::GetPortalLetter(const Position& pos) const {
+	return m_tiles[pos.row][pos.col];
+}
+
+ObstacleSystem::Position ObstacleSystem::FindPortalDestination(const Position& portal) const {
+    for (int row = 0; row < m_height; ++row) {
+        for (int col = 0; col < m_width; ++col) {
+            Position pos{ row, col };
+            if (IsPortalDestination(pos) && GetPortalLetter(pos) == std::toupper(GetPortalLetter(portal))) {
+                return pos;
+            }
+        }
+	}
+}
+
 bool ObstacleSystem::IsWon() const {
     return m_width > 0 && SamePosition(m_primary, m_primaryGoal) &&
         SamePosition(m_opposite, m_oppositeGoal);
@@ -211,56 +258,108 @@ bool ObstacleSystem::TryMoveInternal(int rowDelta, int colDelta, bool recordHist
     const auto planMove = [this](Position start, int dr, int dc) {
         MovePlan plan;
         plan.destination = Advance(start, dr, dc);
+
+        if (IsPortal(start)) {
+            plan.destination = FindPortalDestination(start);
+            if (IsBlocked(plan.destination) || SamePosition(plan.destination, m_primary) || SamePosition(plan.destination, m_opposite) || IsCrate(plan.destination)) {
+				plan.destination = Advance(start, dr, dc); // If the portal destination is blocked, move normally instead.
+			}
+		}
+
         if (IsBlocked(plan.destination)) return plan;
+
 		// If character is moving on an ice tile, it will slide until it hits a wall, door, crate, or another character.
-		// If the character is sliding into a crate, the crate will be pushed in the same direction.
+		// If the character is sliding into a crate the character will stop in front of the crate and the crate will be pushed if possible.
 		// characters can stay on ice tiles if there is a wall, door, or another character in the direction of movement.
         if (IsIceTile(plan.destination)) {
             Position icePos = plan.destination;
+
             while (true) {
                 Position nextPos = Advance(icePos, dr, dc);
+
+                if (IsCrate(icePos)) {
+                    break;
+                }
+
                 if (IsBlocked(nextPos) ||
                     SamePosition(nextPos, m_primary) ||
                     SamePosition(nextPos, m_opposite)) {
                     break;
                 }
-                if (!IsIceTile(nextPos)) {
-					icePos = nextPos;
-					break;
+
+                if (IsCrate(nextPos)) {
+                    Position nextNextPos = Advance(nextPos, dr, dc);
+                    if (IsCrate(nextNextPos) || IsBlocked(nextNextPos) || !InBounds(nextNextPos) || IsEmpty(nextNextPos)) {
+                        break;
+                    }
+                    else {
+                        icePos = nextPos;
+                        break;
+                    }
                 }
+
+                if (!IsIceTile(nextPos)) {
+                    icePos = nextPos;
+                    break;
+                }
+
+                if (IsIceTile(nextPos)) {
+                    icePos = nextPos;
+                    continue;
+                }
+
                 icePos = nextPos;
             }
+
             plan.destination = icePos;
-		}
+        }
+
         plan.crateIndex = FindCrate(plan.destination);
         if (plan.crateIndex >= 0) {
             plan.crateDestination = Advance(plan.destination, dr, dc);
             if (IsBlocked(plan.crateDestination) || IsCrate(plan.crateDestination) ||
                 SamePosition(plan.crateDestination, m_primary) ||
                 SamePosition(plan.crateDestination, m_opposite)) return plan;
+
 			// If the crate is being pushed off the board or into an empty space, the move is not allowed.
             if (IsEmpty(plan.crateDestination) || !InBounds(plan.crateDestination)) {
                 plan.allowed = false;
                 return plan;
             }
-			// If the crate is being pushed onto an ice tile, it will slide until it hits a wall, door, another crate, or a character.
+
+			// If the crate is being pushed into a portal it will be teleported to the corresponding portal destination.
+            if (IsPortal(plan.crateDestination)) {
+                Position portalDest = FindPortalDestination(plan.crateDestination);
+                if (!IsBlocked(portalDest) || !IsCrate(portalDest) ||
+                    !SamePosition(portalDest, m_primary) ||
+                    !SamePosition(portalDest, m_opposite)) plan.crateDestination = portalDest;
+			}
+
+            // If the crate is being pushed onto an ice tile, it will slide until it hits a wall, door, another crate, or a character.
             if (IsIceTile(plan.crateDestination)) {
                 Position icePos = plan.crateDestination;
-                while (IsIceTile(icePos)) {
-                    icePos = Advance(icePos, dr, dc);
-                    if (IsBlocked(icePos) || IsCrate(icePos) ||
-                        SamePosition(icePos, m_primary) ||
-                        SamePosition(icePos, m_opposite)) {
-                        plan.allowed = false;
-                        return plan;
+
+                while (true) {
+
+                    Position nextPos = Advance(icePos, dr, dc);
+                    
+                    if (IsBlocked(nextPos) || IsCrate(nextPos) || IsEmpty(nextPos) || !InBounds(nextPos) ||
+                        SamePosition(nextPos, m_primary) ||
+                        SamePosition(nextPos, m_opposite)) {
+                        break;
                     }
-                    if (IsEmpty(icePos) || !InBounds(icePos)) {
-                        plan.allowed = false;
-                        return plan;
+                    
+                    if (IsIceTile(nextPos)) {
+                        icePos = nextPos;
+                    }
+                    
+                    if (!IsIceTile(nextPos)) {
+                        icePos = nextPos;
+                        break;
                     }
                 }
                 plan.crateDestination = icePos;
-			}
+            }
         }
         plan.allowed = true;
         return plan;

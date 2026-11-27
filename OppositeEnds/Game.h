@@ -17,6 +17,9 @@
 #include <utility>
 #include <vector>
 
+// global var for completion history
+extern std::vector<int> g_numStarsPerLevel;
+
 class CGame : public LComponent {
 private:
 
@@ -114,6 +117,8 @@ private:
     eSprite m_oppositeSprite =
         eSprite::OppositeCharaDown;
 
+    int m_minimumMoves = -1;
+
     // =========================
     // Level Management
     // =========================
@@ -154,6 +159,14 @@ private:
 
     void DrawSharedGoal(
         const GridPosition& position
+    );
+
+    void DrawStars(
+        int level,
+        float x,
+        float y,
+        float width,
+        float height
     );
 
     // =========================

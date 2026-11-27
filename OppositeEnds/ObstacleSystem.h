@@ -37,6 +37,10 @@ public:
 	bool IsOppositeStart(const Position& position) const;
 	bool IsCrateStart(const Position& position) const;
     bool IsCrate(const Position& position) const;
+	// portals are lowercase letters, and their destinations are uppercase letters
+    // portals will teleport chararcters and crates
+	bool IsPortal(const Position& position) const;
+	bool IsPortalDestination(const Position& position) const;
     bool IsPlate(const Position& position) const;
     bool IsPlateOccupied(const Position& position) const;
     bool IsDoor(const Position& position) const;
@@ -46,6 +50,8 @@ public:
     bool IsWon() const;
 	bool IsLost() const;
 
+	char GetPortalLetter(const Position& position) const;
+	Position FindPortalDestination(const Position& portal) const;
     Position PrimaryPosition() const { return m_primary; }
     Position OppositePosition() const { return m_opposite; }
     Position PrimaryGoal() const { return m_primaryGoal; }

@@ -6,6 +6,8 @@
 #include <sstream>
 #include <string>
 
+std::vector<int> g_numStarsPerLevel = { 0, 0, 0, 0, 0, 0, 0 }; // size must be the same as # levels
+
 void CGame::ClearRoutePreview() {
     m_routeSteps.clear();
     m_routeStatus.clear();
@@ -96,6 +98,16 @@ bool CGame::LoadLevel(int number) {
             m_winStars = 0;
             m_scoreSaveFailed = false;
             m_exploration.Reset(m_obstacles);
+
+            const PuzzleSolver::Result solution = PuzzleSolver::Solve(m_obstacles);
+
+            if (solution.status == PuzzleSolver::Status::Solved) {
+                m_minimumMoves = static_cast<int>(solution.moves.size());
+            }
+            else {
+                m_minimumMoves = -1;
+            }
+
             return true;
         }
         // A found but invalid file is an error, not a missing next level.
@@ -124,11 +136,14 @@ void CGame::LoadImages() {
     m_pRenderer->Load(eSprite::PrimaryGoal, "primary_goal");
     m_pRenderer->Load(eSprite::OppositeGoal, "opposite_goal");
     m_pRenderer->Load(eSprite::SharedGoal, "shared_goal");
+	m_pRenderer->Load(eSprite::Portal, "portal");
+	m_pRenderer->Load(eSprite::PortalDestination, "portal_destination");
     m_pRenderer->Load(eSprite::MenuTitle, "menu_title");
     m_pRenderer->Load(eSprite::MenuButton, "menu_button");
     m_pRenderer->Load(eSprite::MenuButtonHover, "menu_button_hover");
     m_pRenderer->Load(eSprite::MenuSettings, "menu_settings");
     m_pRenderer->Load(eSprite::MenuInfo, "menu_info");
+    m_pRenderer->Load(eSprite::Star, "star");
     m_pRenderer->EndResourceUpload();
 }
 
@@ -155,6 +170,13 @@ void CGame::KeyboardHandler() {
             m_primarySprite = eSprite::PrimaryCharaDown;
             m_oppositeSprite = eSprite::OppositeCharaDown;
         }
+        if (m_pKeyboard->TriggerDown('M')) {
+            m_bGameWon = false;
+            m_bGameLost = false;
+            m_bGameStarted = false;
+            m_allLevelsComplete = false;
+            m_menuPage = MenuPage::Main;
+        }
         else if (m_pKeyboard->TriggerDown(VK_RETURN)) {
             if (!LoadLevel(m_levelNumber + 1))
                 m_allLevelsComplete = m_levelError.find("Cannot open ") == 0;
@@ -174,6 +196,13 @@ void CGame::KeyboardHandler() {
             m_facingHistory.clear();
             m_primarySprite = eSprite::PrimaryCharaDown;
             m_oppositeSprite = eSprite::OppositeCharaDown;
+        }
+        if (m_pKeyboard->TriggerDown('M')) {
+            m_bGameWon = false;
+            m_bGameLost = false;
+            m_bGameStarted = false;
+            m_allLevelsComplete = false;
+            m_menuPage = MenuPage::Main;
         }
         return;
     }
@@ -210,9 +239,21 @@ void CGame::KeyboardHandler() {
                 m_menuPage = MenuPage::Main;
         }
         else if (m_menuPage == MenuPage::LevelSelect && click) {
-            for (int level = 1; level <= 5; ++level) {
-                const float x = 120.0f + (level - 1) * 115.0f;
-                if (MouseOverRect(x, 360, 90, 70)) {
+            for (int level = 1; level <= 7; ++level) {
+                
+                float x, y;
+
+                if (level <= 5) {
+                    x = 120.0f + (level - 1) * 115.0f;
+                    y = 420.0f;
+                }
+                // make another row for levels 6 and 7
+                else {
+                    x = 300.0f + (level - 6) * 115.0f;
+                    y = 300.0f;
+                }
+
+                if (MouseOverRect(x, y, 90, 70)) {
                     LoadLevel(level);
                     break;
                 }
@@ -293,6 +334,14 @@ void CGame::KeyboardHandler() {
             }
         }
         return;
+    }
+
+    // back to menu
+    if (m_pKeyboard->TriggerDown('M')) {
+        m_bGameStarted = false;
+        m_bGameLost = false;
+        m_bGameWon = false;
+        m_allLevelsComplete = false;
     }
 
     if (m_pKeyboard->TriggerDown('W') || m_pKeyboard->TriggerDown(VK_UP)) {
@@ -416,7 +465,8 @@ void CGame::DrawStartScreen() {
         m_pRenderer->DrawScreenText("Blue moves in the opposite direction", Vector2(80, 245), Colors::White);
         m_pRenderer->DrawScreenText("Guide both astronauts to their goals", Vector2(80, 295), Colors::White);
         m_pRenderer->DrawScreenText("Push crates onto pressure plates", Vector2(80, 345), Colors::White);
-        m_pRenderer->DrawScreenText("Z: Undo  R: Reset  H: Hint  V: Fog  P: Route", Vector2(80, 395), Colors::White);
+        m_pRenderer->DrawScreenText("Z: Undo  R: Reset  H: Hint  M: Menu ", Vector2(80, 591), Colors::White);
+        m_pRenderer->DrawScreenText("V: Fog  P: Route", Vector2(80, 395), Colors::White);
         DrawMenuButton("BACK", 360, 115, 260, 72, 328);
     }
     else if (m_menuPage == MenuPage::Settings) {
@@ -428,12 +478,60 @@ void CGame::DrawStartScreen() {
     }
     else if (m_menuPage == MenuPage::LevelSelect) {
         m_pRenderer->DrawScreenText("SELECT LEVEL", Vector2(255, 110), Colors::Cyan);
+
         for (int level = 1; level <= 5; ++level) {
             const float x = 120.0f + (level - 1) * 115.0f;
+            const float y = 420.0f;
             const std::string name = std::to_string(level);
-            DrawMenuButton(name.c_str(), x, 360, 90, 70, x - 8);
+            DrawMenuButton(name.c_str(), x, y, 90, 70, x - 8);
+            DrawStars(level, x, y, 90, 70);
+        }
+
+        // make another row for levels 6 and 7
+        for (int level = 6; level <= 7; ++level) {
+            const float x = 300.0f + (level - 6) * 115.0f;
+            const float y = 300.0f;
+            const std::string name = std::to_string(level);
+            DrawMenuButton(name.c_str(), x, y, 90, 70, x - 8);
+            DrawStars(level, x, y, 90, 70);
         }
         DrawMenuButton("BACK", 360, 180, 260, 72, 328);
+    }
+}
+
+void CGame::DrawStars(int level, 
+    float x,
+    float y,
+    float width,
+    float height) {
+    
+    if (level < 1 ||
+        level > static_cast<int>(g_numStarsPerLevel.size())) {
+        return;
+    }
+
+    const int starCount = g_numStarsPerLevel[level - 1];
+    const float starSize = 22.0f;
+    const float starSpacing = 24.0f;
+    const float starsY = y - height * 0.5f - 18.0f;
+    const float startX =
+        x - (starCount - 1) * starSpacing * 0.5f;
+
+    for (int star = 0; star < starCount; ++star) {
+        LSpriteDesc2D desc{};
+        desc.m_nSpriteIndex =
+            static_cast<UINT>(eSprite::Star);
+        desc.m_vPos = Vector2(
+            startX + star * starSpacing,
+            starsY
+        );
+        desc.m_fXScale =
+            starSize / m_pRenderer->GetWidth(eSprite::Star);
+        desc.m_fYScale =
+            starSize / m_pRenderer->GetHeight(eSprite::Star);
+        desc.m_f4Tint = XMFLOAT4(1, 1, 1, 1);
+
+        m_pRenderer->Draw(&desc);
     }
 }
 
@@ -517,8 +615,14 @@ void CGame::DrawGameGrid() {
                     : XMFLOAT4(0.97f, 0.70f, 0.13f, 1.0f));
             }
             else if (m_obstacles.IsIceTile(pos)) {
-                DrawTile(row, col, XMFLOAT4(0.5f, 0.8f, 1.0f, 1.0f), eSprite::Ice);
+                DrawTile(row, col, XMFLOAT4(1, 1, 1, 1), eSprite::Ice);
             }
+            else if (m_obstacles.IsPortal(pos)) {
+                DrawTile(row, col, XMFLOAT4(1, 1, 1, 1), eSprite::Portal);
+            }
+            else if (m_obstacles.IsPortalDestination(pos)) {
+                DrawTile(row, col, XMFLOAT4(1, 1, 1, 1), eSprite::PortalDestination);
+			}
             // make sure to draw the tiles under goals and start positions
             else if (m_obstacles.IsTile(pos) || m_obstacles.IsPrimaryGoal(pos) || m_obstacles.IsOppositeGoal(pos) || m_obstacles.IsPrimaryStart(pos) || m_obstacles.IsOppositeStart(pos) || m_obstacles.IsCrateStart(pos)) {
                 DrawTile(row, col, (row + col) % 2 == 0 ? gray : lightGray);
@@ -655,7 +759,8 @@ void CGame::RenderFrame() {
             "  Best: " + (best >= 0 ? std::to_string(best) : "--");
         m_pRenderer->DrawScreenText(stats.c_str(), Vector2(38, 628), Colors::White);
         if (m_showControls) {
-            m_pRenderer->DrawScreenText("Z: Undo  R: Reset  H: Hint  V: Fog  P: Route", Vector2(38, 591), Colors::White);
+            m_pRenderer->DrawScreenText("Z: Undo  R: Reset  H: Hint  M: Menu ", Vector2(38, 75), Colors::White);
+            m_pRenderer->DrawScreenText("V: Fog  P: Route", Vector2(38, 591), Colors::White);
         }
         const int total = m_exploration.TotalCount();
         const int exploredPercent = total > 0
@@ -666,13 +771,13 @@ void CGame::RenderFrame() {
                 std::to_string(total) + " (" +
                 std::to_string(exploredPercent) + "%)"
             : "FLASHLIGHT OFF  (V to enable)";
-        m_pRenderer->DrawScreenText(visionHud.c_str(), Vector2(38, 517), Colors::Cyan);
+        m_pRenderer->DrawScreenText(visionHud.c_str(), Vector2(38, 25), Colors::Cyan);
         if (m_previewDirection != '\0') {
             const auto ghost = MovePreview::Simulate(m_obstacles, m_previewDirection);
             const char* message = ghost.wouldLose
                 ? "GHOST WARNING: this move would lose"
                 : "GHOST: translucent astronauts show the next hint move";
-            m_pRenderer->DrawScreenText(message, Vector2(38, 480), Colors::White);
+            m_pRenderer->DrawScreenText(message, Vector2(38, 515), Colors::White);
         }
         if (!m_hintText.empty())
             m_pRenderer->DrawScreenText(m_hintText.c_str(), Vector2(38, 554), Colors::White);
@@ -710,6 +815,8 @@ void CGame::ProcessFrame() {
 
 bool CGame::IsGameWon() const { return m_obstacles.IsWon(); }
 
+
+// if level is won achieve one star
 void CGame::GameWon() {
     ClearRoutePreview();
     m_bGameWon = true;
@@ -717,9 +824,11 @@ void CGame::GameWon() {
     m_winStars = LevelProgress::StarsFor(m_obstacles.MoveCount(), m_levelPar);
     m_progress.RecordCompletion(
         m_levelNumber, m_levelFingerprint, m_obstacles.MoveCount());
-    // Retry even if no new record was set: the previous save may have failed.
-    m_scoreSaveFailed = m_levelFingerprint == 0 ||
-        !m_progress.Save("OppositeEnds_scores.txt");
+
+	// Update the global star count if the player earned more stars than before.
+    if (m_winStars > g_numStarsPerLevel.at(m_levelNumber - 1)) {
+        g_numStarsPerLevel.at(m_levelNumber - 1) = m_winStars;
+	}
 }
 
 bool CGame::isGameLost() const { return m_obstacles.IsLost(); }
