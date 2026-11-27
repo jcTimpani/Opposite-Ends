@@ -67,6 +67,12 @@ PuzzleSolver::Result PuzzleSolver::Solve(const ObstacleSystem& initial, std::siz
         for (const Direction& d : directions) {
             ObstacleSystem next = nodes[head].board;
             if (!next.TryMoveInternal(d.dr, d.dc, false)) continue;
+
+            // Ice movement can carry a player or crate into an empty space
+            // or outside the board. Those states are losses and cannot lead
+            // to a valid solution.
+            if (next.IsLost()) continue;
+
             const std::string key = StateKey(next);
             if (seen.find(key) != seen.end()) continue;
             if (nodes.size() >= maxStates) {
@@ -74,6 +80,7 @@ PuzzleSolver::Result PuzzleSolver::Solve(const ObstacleSystem& initial, std::siz
                 result.statesVisited = nodes.size();
                 return result;
             }
+
             const bool won = next.IsWon();
             const std::size_t nextIndex = nodes.size();
             seen.insert(key);
