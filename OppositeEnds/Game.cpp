@@ -465,7 +465,8 @@ void CGame::DrawStartScreen() {
         m_pRenderer->DrawScreenText("Blue moves in the opposite direction", Vector2(80, 245), Colors::White);
         m_pRenderer->DrawScreenText("Guide both astronauts to their goals", Vector2(80, 295), Colors::White);
         m_pRenderer->DrawScreenText("Push crates onto pressure plates", Vector2(80, 345), Colors::White);
-        m_pRenderer->DrawScreenText("Z: Undo  R: Reset  H: Hint  M: Menu  V: Fog  P: Route", Vector2(80, 395), Colors::White);
+        m_pRenderer->DrawScreenText("Z: Undo  R: Reset  H: Hint  M: Menu ", Vector2(80, 591), Colors::White);
+        m_pRenderer->DrawScreenText("V: Fog  P: Route", Vector2(80, 395), Colors::White);
         DrawMenuButton("BACK", 360, 115, 260, 72, 328);
     }
     else if (m_menuPage == MenuPage::Settings) {
@@ -483,7 +484,7 @@ void CGame::DrawStartScreen() {
             const float y = 420.0f;
             const std::string name = std::to_string(level);
             DrawMenuButton(name.c_str(), x, y, 90, 70, x - 8);
-            DrawStars(x, y, 90, 70);
+            DrawStars(level, x, y, 90, 70);
         }
 
         // make another row for levels 6 and 7
@@ -492,18 +493,18 @@ void CGame::DrawStartScreen() {
             const float y = 300.0f;
             const std::string name = std::to_string(level);
             DrawMenuButton(name.c_str(), x, y, 90, 70, x - 8);
-            DrawStars(x, y, 90, 70);
+            DrawStars(level, x, y, 90, 70);
         }
         DrawMenuButton("BACK", 360, 180, 260, 72, 328);
     }
 }
 
-void CGame::DrawStars(float x,
+void CGame::DrawStars(int level, 
+    float x,
     float y,
     float width,
     float height) {
     
-    const int level = static_cast<int>((x - 120.f) / 115.0f) + 1;
     if (level < 1 ||
         level > static_cast<int>(g_numStarsPerLevel.size())) {
         return;
@@ -758,7 +759,8 @@ void CGame::RenderFrame() {
             "  Best: " + (best >= 0 ? std::to_string(best) : "--");
         m_pRenderer->DrawScreenText(stats.c_str(), Vector2(38, 628), Colors::White);
         if (m_showControls) {
-            m_pRenderer->DrawScreenText("Z: Undo  R: Reset  H: Hint  M: Menu V: Fog  P: Route", Vector2(38, 591), Colors::White);
+            m_pRenderer->DrawScreenText("Z: Undo  R: Reset  H: Hint  M: Menu ", Vector2(38, 75), Colors::White);
+            m_pRenderer->DrawScreenText("V: Fog  P: Route", Vector2(38, 591), Colors::White);
         }
         const int total = m_exploration.TotalCount();
         const int exploredPercent = total > 0
@@ -769,13 +771,13 @@ void CGame::RenderFrame() {
                 std::to_string(total) + " (" +
                 std::to_string(exploredPercent) + "%)"
             : "FLASHLIGHT OFF  (V to enable)";
-        m_pRenderer->DrawScreenText(visionHud.c_str(), Vector2(38, 517), Colors::Cyan);
+        m_pRenderer->DrawScreenText(visionHud.c_str(), Vector2(38, 25), Colors::Cyan);
         if (m_previewDirection != '\0') {
             const auto ghost = MovePreview::Simulate(m_obstacles, m_previewDirection);
             const char* message = ghost.wouldLose
                 ? "GHOST WARNING: this move would lose"
                 : "GHOST: translucent astronauts show the next hint move";
-            m_pRenderer->DrawScreenText(message, Vector2(38, 480), Colors::White);
+            m_pRenderer->DrawScreenText(message, Vector2(38, 515), Colors::White);
         }
         if (!m_hintText.empty())
             m_pRenderer->DrawScreenText(m_hintText.c_str(), Vector2(38, 554), Colors::White);
@@ -822,19 +824,11 @@ void CGame::GameWon() {
     m_winStars = LevelProgress::StarsFor(m_obstacles.MoveCount(), m_levelPar);
     m_progress.RecordCompletion(
         m_levelNumber, m_levelFingerprint, m_obstacles.MoveCount());
-    // Retry even if no new record was set: the previous save may have failed.
-    m_scoreSaveFailed = m_levelFingerprint == 0 ||
-        !m_progress.Save("OppositeEnds_scores.txt");
-    g_numStarsPerLevel.at(m_levelNumber - 1) = 1;
 
-    // if minimum amount of moves is made reward three stars
-    if (m_obstacles.MoveCount() == m_minimumMoves) {
-        g_numStarsPerLevel.at(m_levelNumber - 1) = 3;
-    }
-    // if amount of moves is greater than minimum but less than 10 give two stars
-    else if (m_obstacles.MoveCount() > m_minimumMoves && m_obstacles.MoveCount() < 10) {
-        g_numStarsPerLevel.at(m_levelNumber - 1) = 2;
-    }
+	// Update the global star count if the player earned more stars than before.
+    if (m_winStars > g_numStarsPerLevel.at(m_levelNumber - 1)) {
+        g_numStarsPerLevel.at(m_levelNumber - 1) = m_winStars;
+	}
 }
 
 bool CGame::isGameLost() const { return m_obstacles.IsLost(); }

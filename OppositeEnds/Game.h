@@ -162,6 +162,7 @@ private:
     );
 
     void DrawStars(
+        int level,
         float x,
         float y,
         float width,
