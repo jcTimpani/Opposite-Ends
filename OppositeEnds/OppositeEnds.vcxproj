@@ -132,12 +132,22 @@
     <ClCompile Include="Game.cpp" />
     <ClCompile Include="ObstacleSystem.cpp" />
     <ClCompile Include="PuzzleSolver.cpp" />
+    <ClCompile Include="LevelProgress.cpp" />
+    <ClCompile Include="VisibilitySystem.cpp" />
+    <ClCompile Include="ExplorationMap.cpp" />
+    <ClCompile Include="MovePreview.cpp" />
+    <ClCompile Include="RoutePreview.cpp" />
     <ClCompile Include="Main.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Game.h" />
     <ClInclude Include="ObstacleSystem.h" />
     <ClInclude Include="PuzzleSolver.h" />
+    <ClInclude Include="LevelProgress.h" />
+    <ClInclude Include="VisibilitySystem.h" />
+    <ClInclude Include="ExplorationMap.h" />
+    <ClInclude Include="MovePreview.h" />
+    <ClInclude Include="RoutePreview.h" />
     <ClInclude Include="GameDefines.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

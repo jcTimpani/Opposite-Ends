@@ -12,3 +12,38 @@ VALIDATOR="${TMPDIR:-/tmp}/opposite_ends_validate_levels"
     tools/ValidateLevels.cpp OppositeEnds/ObstacleSystem.cpp \
     OppositeEnds/PuzzleSolver.cpp -o "$VALIDATOR"
 "$VALIDATOR" Levels/level01.txt Levels/level02.txt Levels/level05.txt
+
+# Persistent move records and deterministic ratings (no Windows dependencies).
+SCORES="${TMPDIR:-/tmp}/opposite_ends_progress_tests"
+"$CXX" -std=c++14 -O2 -Wall -Wextra -pedantic \
+    tests/LevelProgressTests.cpp OppositeEnds/LevelProgress.cpp \
+    OppositeEnds/ObstacleSystem.cpp OppositeEnds/PuzzleSolver.cpp -o "$SCORES"
+"$SCORES"
+RATINGS="${TMPDIR:-/tmp}/opposite_ends_analyze_ratings"
+"$CXX" -std=c++14 -O2 -Wall -Wextra -pedantic \
+    tools/AnalyzeRatings.cpp OppositeEnds/ObstacleSystem.cpp \
+    OppositeEnds/PuzzleSolver.cpp OppositeEnds/LevelProgress.cpp -o "$RATINGS"
+"$RATINGS" Levels/level01.txt Levels/level02.txt Levels/level05.txt
+
+# Dual-astronaut line-of-sight and exploration memory (portable C++14).
+VISION="${TMPDIR:-/tmp}/opposite_ends_visibility_tests"
+"$CXX" -std=c++14 -O2 -Wall -Wextra -pedantic \
+    tests/VisibilitySystemTests.cpp OppositeEnds/VisibilitySystem.cpp \
+    OppositeEnds/ExplorationMap.cpp OppositeEnds/ObstacleSystem.cpp \
+    -o "$VISION"
+"$VISION"
+
+# Non-destructive ghost preview using the complete gameplay movement rules.
+PREVIEW="${TMPDIR:-/tmp}/opposite_ends_preview_tests"
+"$CXX" -std=c++14 -O2 -Wall -Wextra -pedantic \
+    tests/MovePreviewTests.cpp OppositeEnds/MovePreview.cpp \
+    OppositeEnds/ObstacleSystem.cpp OppositeEnds/PuzzleSolver.cpp -o "$PREVIEW"
+"$PREVIEW"
+
+# Short multi-step route forecasting is pure C++14 and never changes live game state.
+ROUTE="${TMPDIR:-/tmp}/opposite_ends_route_tests"
+"$CXX" -std=c++14 -O2 -Wall -Wextra -pedantic \
+    tests/RoutePreviewTests.cpp OppositeEnds/RoutePreview.cpp \
+    OppositeEnds/MovePreview.cpp OppositeEnds/ObstacleSystem.cpp \
+    OppositeEnds/PuzzleSolver.cpp -o "$ROUTE"
+"$ROUTE"
