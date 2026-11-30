@@ -19,6 +19,7 @@ void CGame::Initialize() {
     const XMVECTORF32 background = { 0.05f, 0.06f, 0.10f, 1.0f };
     m_pRenderer->SetBgColor(background);
     LoadImages();
+    LoadLevelCompletion();
     m_progress.Load("OppositeEnds_scores.txt");
     m_levelLoaded = LoadLevel(1);
     m_bGameStarted = false;
@@ -115,6 +116,38 @@ bool CGame::LoadLevel(int number) {
     }
     m_levelError = error;
     return false;
+}
+
+void CGame::SaveLevelCompletion(int level) {
+    std::ofstream saveFile("CompletedLevels\\saveData.txt");
+    saveFile << "starsPerLevel= { ";
+    for (int i = 0; i < 7; ++i) {
+        if (i != 6) {
+            saveFile << g_numStarsPerLevel.at(i) << " ";
+        }
+        else {
+            saveFile << g_numStarsPerLevel.at(i) << " }\n";
+        }
+    }
+}
+
+bool CGame::LoadLevelCompletion() {
+    std::ifstream saveFile("CompletedLevels\\saveData.txt");
+    if (!saveFile.is_open()) { return false; }
+
+    for (int i = 0; i < 7; ++i) {
+        std::string temp;
+        saveFile >> temp;
+
+        if (temp == "starsPerLevel=" || temp == "{" || temp == "}") {
+            --i;
+        }
+        else if (temp == "0" || temp == "1" || temp == "2" || temp == "3") {
+            g_numStarsPerLevel.at(i) = std::stoi(temp);
+        }
+    }
+
+    return true;
 }
 
 void CGame::LoadImages() {
@@ -828,6 +861,7 @@ void CGame::GameWon() {
 	// Update the global star count if the player earned more stars than before.
     if (m_winStars > g_numStarsPerLevel.at(m_levelNumber - 1)) {
         g_numStarsPerLevel.at(m_levelNumber - 1) = m_winStars;
+        SaveLevelCompletion(m_levelNumber);
 	}
 }
 

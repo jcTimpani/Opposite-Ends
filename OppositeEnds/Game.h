@@ -16,6 +16,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <fstream>
 
 // global var for completion history
 extern std::vector<int> g_numStarsPerLevel;
@@ -123,6 +124,9 @@ private:
     // Level Management
     // =========================
     bool LoadLevel(int number);
+
+    void SaveLevelCompletion(int level);
+    bool LoadLevelCompletion();
 
     Vector2 CellCenter(int row, int col) const;
 
