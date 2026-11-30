@@ -33,6 +33,7 @@ public:
 	// added to make sure a tile is drawn under the characters, goals and crates
 	bool IsPrimaryGoal(const Position& position) const;
 	bool IsOppositeGoal(const Position& position) const;
+    bool IsSharedGoal(const Position& position) const;
     bool IsPrimaryStart(const Position& position) const;
 	bool IsOppositeStart(const Position& position) const;
 	bool IsCrateStart(const Position& position) const;
@@ -50,12 +51,16 @@ public:
     bool IsWon() const;
 	bool IsLost() const;
 
+    bool GetisSharedGoal();
+
 	char GetPortalLetter(const Position& position) const;
 	Position FindPortalDestination(const Position& portal) const;
+
     Position PrimaryPosition() const { return m_primary; }
     Position OppositePosition() const { return m_opposite; }
     Position PrimaryGoal() const { return m_primaryGoal; }
     Position OppositeGoal() const { return m_oppositeGoal; }
+    Position SharedGoal() const { return m_sharedGoal;  }
     int Width() const { return m_width; }
     int Height() const { return m_height; }
     int MoveCount() const { return m_moveCount; }
@@ -81,6 +86,8 @@ private:
     Position m_oppositeStart{ 0, 0 };
     Position m_primaryGoal{ 0, 0 };
     Position m_oppositeGoal{ 0, 0 };
+    Position m_sharedGoal{ 0, 0 };
+    bool m_isSharedGoal = false;
     Crates m_initialCrates;
 
     Position m_primary{ 0, 0 };

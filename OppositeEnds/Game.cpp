@@ -657,10 +657,14 @@ void CGame::DrawGameGrid() {
                 DrawTile(row, col, XMFLOAT4(1, 1, 1, 1), eSprite::PortalDestination);
 			}
             // make sure to draw the tiles under goals and start positions
-            else if (m_obstacles.IsTile(pos) || m_obstacles.IsPrimaryGoal(pos) || m_obstacles.IsOppositeGoal(pos) || m_obstacles.IsPrimaryStart(pos) || m_obstacles.IsOppositeStart(pos) || m_obstacles.IsCrateStart(pos)) {
+            else if (m_obstacles.IsTile(pos) || m_obstacles.IsPrimaryGoal(pos) || m_obstacles.IsOppositeGoal(pos) || m_obstacles.IsSharedGoal(pos) 
+                        || m_obstacles.IsPrimaryStart(pos) || m_obstacles.IsOppositeStart(pos) || m_obstacles.IsCrateStart(pos)) {
                 DrawTile(row, col, (row + col) % 2 == 0 ? gray : lightGray);
             }
         }
+    }
+    if (m_obstacles.GetisSharedGoal()) {
+        DrawSharedGoal(m_obstacles.SharedGoal());
     }
     DrawGoals(m_obstacles.PrimaryGoal(), m_obstacles.OppositeGoal());
     for (int row = 0; row < m_obstacles.Height(); ++row)
