@@ -268,6 +268,19 @@ void CGame::KeyboardHandler() {
         else if (m_menuPage == MenuPage::Settings) {
             if (click && MouseOverRect(360, 325, 342, 76))
                 m_showControls = !m_showControls;
+            // option to delete save data
+            if (click && MouseOverRect(360, 250, 342, 76)) {
+                int status = std::remove("CompletedLevels\\saveData.txt");
+
+                if (status == 0) {
+                    m_saveDataStatus = "Save data deleted.";
+                }
+                else {
+                    m_saveDataStatus = "No save data found.";
+                }
+
+                g_numStarsPerLevel = { 0, 0, 0, 0, 0, 0, 0 };
+            }
             else if (click && MouseOverRect(360, 150, 260, 72))
                 m_menuPage = MenuPage::Main;
         }
@@ -507,7 +520,13 @@ void CGame::DrawStartScreen() {
         m_pRenderer->DrawScreenText("GAMEPLAY OPTIONS", Vector2(242, 230), Colors::White);
         DrawMenuButton(m_showControls ? "CONTROLS: ON" : "CONTROLS: OFF",
             360, 325, 342, 76, 270);
-        DrawMenuButton("BACK", 360, 150, 260, 72, 328);
+
+        DrawMenuButton("DELETE SAVE DATA", 360, 250, 342, 76, 270);
+        if (!m_saveDataStatus.empty()) {
+            m_pRenderer->DrawScreenText(m_saveDataStatus.c_str(), Vector2(260, 525), Colors::White);
+        }
+
+        DrawMenuButton("BACK", 360, 125, 260, 72, 328);
     }
     else if (m_menuPage == MenuPage::LevelSelect) {
         m_pRenderer->DrawScreenText("SELECT LEVEL", Vector2(255, 110), Colors::Cyan);
@@ -833,7 +852,7 @@ void CGame::RenderFrame() {
                 m_pRenderer->DrawScreenText("Best score not saved", Vector2(130, 275), Colors::White);
         }
         if (isGameLost()) {
-            m_pRenderer->DrawScreenText("GAME LOST! R: RESET", Vector2(130, 355), Colors::White);
+            m_pRenderer->DrawScreenText("GAME LOST! R: RESET M: MENU", Vector2(130, 355), Colors::White);
         }
     }
     m_pRenderer->EndFrame();

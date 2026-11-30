@@ -76,6 +76,7 @@ private:
 
     MenuPage m_menuPage = MenuPage::Main;
 
+    std::string m_saveDataStatus;
     bool m_showControls = true;
     bool m_visibilityEnabled = true; // V toggles flashlight fog without changing puzzle rules.
     ExplorationMap m_exploration;
