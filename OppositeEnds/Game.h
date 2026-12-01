@@ -10,6 +10,7 @@
 #include "ExplorationMap.h"
 #include "MovePreview.h"
 #include "RoutePreview.h"
+#include "AudioManager.h"
 
 #include <chrono>
 #include <cstdint>
@@ -27,6 +28,7 @@ private:
     // Renderer
     // =========================
     LSpriteRenderer* m_pRenderer = nullptr;
+    AudioManager m_audio;
 
     // =========================
     // Game State

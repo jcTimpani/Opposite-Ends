@@ -6,6 +6,9 @@
 #include <sstream>
 #include <string>
 
+using AudioEffect = AudioManager::Effect;
+using AudioMusic = AudioManager::Music;
+
 std::vector<int> g_numStarsPerLevel = { 0, 0, 0, 0, 0, 0, 0 }; // size must be the same as # levels
 
 void CGame::ClearRoutePreview() {
@@ -23,6 +26,8 @@ void CGame::Initialize() {
     m_levelLoaded = LoadLevel(1);
     m_bGameStarted = false;
     m_bGameWon = false;
+    m_audio.Initialize();
+    m_audio.SetMusic(AudioMusic::Menu);
 }
 
 bool CGame::MouseOverRect(float x, float y,
@@ -153,11 +158,14 @@ void CGame::KeyboardHandler() {
     if (!m_levelLoaded) return;
 
     // Visual-only accessibility toggle; does not affect stars or move count.
-    if (m_bGameStarted && m_pKeyboard->TriggerDown('V'))
+    if (m_bGameStarted && m_pKeyboard->TriggerDown('V')) {
         m_visibilityEnabled = !m_visibilityEnabled;
+        m_audio.Play(AudioEffect::Click);
+    }
 
     if (m_bGameWon) {
         if (m_pKeyboard->TriggerDown('R')) {
+            m_audio.Play(AudioEffect::Reset);
             m_obstacles.Reset();
             m_exploration.Reset(m_obstacles);
             m_bGameWon = false;
@@ -171,6 +179,7 @@ void CGame::KeyboardHandler() {
             m_oppositeSprite = eSprite::OppositeCharaDown;
         }
         if (m_pKeyboard->TriggerDown('M')) {
+            m_audio.Play(AudioEffect::Click);
             m_bGameWon = false;
             m_bGameLost = false;
             m_bGameStarted = false;
@@ -178,6 +187,7 @@ void CGame::KeyboardHandler() {
             m_menuPage = MenuPage::Main;
         }
         else if (m_pKeyboard->TriggerDown(VK_RETURN)) {
+            m_audio.Play(AudioEffect::Click);
             if (!LoadLevel(m_levelNumber + 1))
                 m_allLevelsComplete = m_levelError.find("Cannot open ") == 0;
         }
@@ -186,6 +196,7 @@ void CGame::KeyboardHandler() {
 
     if (m_bGameLost) {
         if (m_pKeyboard->TriggerDown('R')) {
+            m_audio.Play(AudioEffect::Reset);
             m_obstacles.Reset();
             m_exploration.Reset(m_obstacles);
             m_bGameLost = false;
@@ -198,6 +209,7 @@ void CGame::KeyboardHandler() {
             m_oppositeSprite = eSprite::OppositeCharaDown;
         }
         if (m_pKeyboard->TriggerDown('M')) {
+            m_audio.Play(AudioEffect::Click);
             m_bGameWon = false;
             m_bGameLost = false;
             m_bGameStarted = false;
@@ -213,30 +225,49 @@ void CGame::KeyboardHandler() {
         if (m_menuPage == MenuPage::Main) {
             if ((click && MouseOverRect(360, 405, 342, 76)) ||
                 m_pKeyboard->TriggerDown(VK_RETURN)) {
+                m_audio.Play(AudioEffect::Click);
                 LoadLevel(1);
             }
             else if (click && MouseOverRect(360, 305, 342, 76)) {
+                m_audio.Play(AudioEffect::Click);
                 m_menuPage = MenuPage::LevelSelect;
             }
             else if (click && MouseOverRect(360, 205, 342, 76)) {
+                m_audio.Play(AudioEffect::Click);
                 PostMessage(GetActiveWindow(), WM_CLOSE, 0, 0);
             }
             else if (click && MouseOverRect(68, 650, 66, 66)) {
+                m_audio.Play(AudioEffect::Click);
                 m_menuPage = MenuPage::Settings;
             }
             else if (click && MouseOverRect(652, 650, 66, 66)) {
+                m_audio.Play(AudioEffect::Click);
                 m_menuPage = MenuPage::HowToPlay;
             }
         }
         else if (m_menuPage == MenuPage::HowToPlay) {
-            if (click && MouseOverRect(360, 115, 260, 72))
+            if (click && MouseOverRect(360, 115, 260, 72)) {
+                m_audio.Play(AudioEffect::Click);
                 m_menuPage = MenuPage::Main;
+            }
         }
         else if (m_menuPage == MenuPage::Settings) {
-            if (click && MouseOverRect(360, 325, 342, 76))
+            if (click && MouseOverRect(360, 405, 342, 70)) {
+                m_audio.Play(AudioEffect::Click);
                 m_showControls = !m_showControls;
-            else if (click && MouseOverRect(360, 150, 260, 72))
+            }
+            else if (click && MouseOverRect(360, 315, 342, 70)) {
+                m_audio.SetMusicEnabled(!m_audio.MusicEnabled());
+                m_audio.Play(AudioEffect::Click);
+            }
+            else if (click && MouseOverRect(360, 225, 342, 70)) {
+                m_audio.SetEffectsEnabled(!m_audio.EffectsEnabled());
+                m_audio.Play(AudioEffect::Click);
+            }
+            else if (click && MouseOverRect(360, 115, 260, 70)) {
+                m_audio.Play(AudioEffect::Click);
                 m_menuPage = MenuPage::Main;
+            }
         }
         else if (m_menuPage == MenuPage::LevelSelect && click) {
             for (int level = 1; level <= 7; ++level) {
@@ -254,17 +285,21 @@ void CGame::KeyboardHandler() {
                 }
 
                 if (MouseOverRect(x, y, 90, 70)) {
+                    m_audio.Play(AudioEffect::Click);
                     LoadLevel(level);
                     break;
                 }
             }
-            if (!m_bGameStarted && MouseOverRect(360, 180, 260, 72))
+            if (!m_bGameStarted && MouseOverRect(360, 180, 260, 72)) {
+                m_audio.Play(AudioEffect::Click);
                 m_menuPage = MenuPage::Main;
+            }
         }
         return;
     }
 
     if (m_pKeyboard->TriggerDown('R')) {
+        m_audio.Play(AudioEffect::Reset);
         m_obstacles.Reset();
         m_exploration.Reset(m_obstacles);
         m_facingHistory.clear();
@@ -277,6 +312,7 @@ void CGame::KeyboardHandler() {
     }
     if (m_pKeyboard->TriggerDown('Z')) {
         if (m_obstacles.Undo() && !m_facingHistory.empty()) {
+            m_audio.Play(AudioEffect::Undo);
             m_hintText.clear();
             m_previewDirection = '\0';
             ClearRoutePreview();
@@ -292,6 +328,7 @@ void CGame::KeyboardHandler() {
     // H asks the exact puzzle solver for one next move. It never moves
     // either player or modifies the undo history or move count.
     if (m_pKeyboard->TriggerDown('H')) {
+        m_audio.Play(AudioEffect::Click);
         m_previewDirection = '\0';
         const auto hint = PuzzleSolver::Solve(m_obstacles);
         if (hint.status == PuzzleSolver::Status::Solved) {
@@ -312,6 +349,7 @@ void CGame::KeyboardHandler() {
     // P previews up to four solver moves without modifying the actual board.
     // Press P again to hide the trail. A real move, Undo or Reset invalidates it.
     if (m_pKeyboard->TriggerDown('P')) {
+        m_audio.Play(AudioEffect::Click);
         if (!m_routeSteps.empty()) {
             ClearRoutePreview();
         }
@@ -338,10 +376,13 @@ void CGame::KeyboardHandler() {
 
     // back to menu
     if (m_pKeyboard->TriggerDown('M')) {
+        m_audio.Play(AudioEffect::Click);
         m_bGameStarted = false;
         m_bGameLost = false;
         m_bGameWon = false;
         m_allLevelsComplete = false;
+        m_menuPage = MenuPage::Main;
+        return;
     }
 
     if (m_pKeyboard->TriggerDown('W') || m_pKeyboard->TriggerDown(VK_UP)) {
@@ -387,25 +428,16 @@ void CGame::TryMove(int dr, int dc) {
         blue.col - dc
     };
 
-    // Check whether a position is outside the board
-    // or is one of the outer boundary walls.
-    auto hitsEdge = [this](const GridPosition& pos) {
-        const int height = m_obstacles.Height();
-        const int width = m_obstacles.Width();
-
-        if (pos.row < 0 || pos.row >= height ||
-            pos.col < 0 || pos.col >= width) {
-            return true;
-        }
-
-        const bool onBorder =
-            pos.row == 0 ||
-            pos.row == height - 1 ||
-            pos.col == 0 ||
-            pos.col == width - 1;
-
-        return onBorder && m_obstacles.IsWall(pos);
-        };
+    // Observe the board before and after a real move; never play audio from
+    // the puzzle solver, hint preview or rendering code.
+    const bool doorWasOpen = m_obstacles.IsDoorOpen();
+    std::vector<GridPosition> cratesBefore;
+    for (int row = 0; row < m_obstacles.Height(); ++row)
+        for (int col = 0; col < m_obstacles.Width(); ++col)
+            if (m_obstacles.IsCrate({row, col})) cratesBefore.push_back({row, col});
+    auto same = [](const GridPosition& a, const GridPosition& b) {
+        return a.row == b.row && a.col == b.col;
+    };
 
     // use the existing movement system.
     if (m_obstacles.TryMove(dr, dc)) {
@@ -417,6 +449,32 @@ void CGame::TryMove(int dr, int dc) {
         m_previewDirection = '\0';
         ClearRoutePreview();
         m_exploration.Refresh(m_obstacles);
+
+        // Terminal sounds are handled once by GameWon/GameLost.
+        if (m_obstacles.IsWon() || m_obstacles.IsLost()) return;
+        const auto redAfter = m_obstacles.PrimaryPosition();
+        const auto blueAfter = m_obstacles.OppositePosition();
+        const bool redMoved = !same(red, redAfter);
+        const bool blueMoved = !same(blue, blueAfter);
+        const bool portal = (redMoved && m_obstacles.IsPortal(red) &&
+                m_obstacles.IsPortalDestination(redAfter)) ||
+            (blueMoved && m_obstacles.IsPortal(blue) &&
+                m_obstacles.IsPortalDestination(blueAfter));
+        bool crateMoved = false;
+        for (const auto& pos : cratesBefore)
+            if (!m_obstacles.IsCrate(pos)) { crateMoved = true; break; }
+        const bool ice = (redMoved && m_obstacles.IsIceTile(redNext)) ||
+            (blueMoved && m_obstacles.IsIceTile(blueNext));
+        m_audio.Play(portal ? AudioEffect::Portal : crateMoved ? AudioEffect::Crate :
+            ice ? AudioEffect::Ice : AudioEffect::Move);
+        if (m_obstacles.HasDoor() && doorWasOpen != m_obstacles.IsDoorOpen())
+            m_audio.Play(AudioEffect::Door);
+        if ((redMoved && same(redAfter, m_obstacles.PrimaryGoal())) ||
+            (blueMoved && same(blueAfter, m_obstacles.OppositeGoal())))
+            m_audio.Play(AudioEffect::Goal);
+    }
+    else {
+        m_audio.Play(AudioEffect::Blocked);
     }
 }
 
@@ -473,8 +531,12 @@ void CGame::DrawStartScreen() {
         m_pRenderer->DrawScreenText("SETTINGS", Vector2(290, 110), Colors::Cyan);
         m_pRenderer->DrawScreenText("GAMEPLAY OPTIONS", Vector2(242, 230), Colors::White);
         DrawMenuButton(m_showControls ? "CONTROLS: ON" : "CONTROLS: OFF",
-            360, 325, 342, 76, 270);
-        DrawMenuButton("BACK", 360, 150, 260, 72, 328);
+            360, 405, 342, 70, 270);
+        DrawMenuButton(m_audio.MusicEnabled() ? "MUSIC: ON" : "MUSIC: OFF",
+            360, 315, 342, 70, 290);
+        DrawMenuButton(m_audio.EffectsEnabled() ? "SFX: ON" : "SFX: OFF",
+            360, 225, 342, 70, 307);
+        DrawMenuButton("BACK", 360, 115, 260, 70, 328);
     }
     else if (m_menuPage == MenuPage::LevelSelect) {
         m_pRenderer->DrawScreenText("SELECT LEVEL", Vector2(255, 110), Colors::Cyan);
@@ -810,6 +872,8 @@ void CGame::ProcessFrame() {
     else if (m_bGameStarted && !m_bGameLost && isGameLost()) {
         GameLost();
     }
+    m_audio.SetMusic(!m_bGameStarted ? AudioMusic::Menu :
+        (m_bGameWon || m_bGameLost) ? AudioMusic::None : AudioMusic::Gameplay);
     RenderFrame();
 }
 
@@ -818,6 +882,7 @@ bool CGame::IsGameWon() const { return m_obstacles.IsWon(); }
 
 // if level is won achieve one star
 void CGame::GameWon() {
+    m_audio.Play(AudioEffect::Win);
     ClearRoutePreview();
     m_bGameWon = true;
     m_bGameLost = false;
@@ -834,12 +899,14 @@ void CGame::GameWon() {
 bool CGame::isGameLost() const { return m_obstacles.IsLost(); }
 
 void CGame::GameLost() {
+    m_audio.Play(AudioEffect::Death);
     ClearRoutePreview();
     m_bGameLost = true;
     m_bGameWon = false;
 }
 
 void CGame::Release() {
+    m_audio.Shutdown();
     delete m_pRenderer;
     m_pRenderer = nullptr;
 }
