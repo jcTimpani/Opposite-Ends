@@ -523,7 +523,7 @@ void CGame::DrawStartScreen() {
         m_pRenderer->DrawScreenText("Blue moves in the opposite direction", Vector2(80, 245), Colors::White);
         m_pRenderer->DrawScreenText("Guide both astronauts to their goals", Vector2(80, 295), Colors::White);
         m_pRenderer->DrawScreenText("Push crates onto pressure plates", Vector2(80, 345), Colors::White);
-        m_pRenderer->DrawScreenText("Z: Undo  R: Reset  H: Hint  M: Menu ", Vector2(80, 591), Colors::White);
+        m_pRenderer->DrawScreenText("Z: Undo  R: Reset  H: Hint  M: Menu ", Vector2(80, 445), Colors::White);
         m_pRenderer->DrawScreenText("V: Fog  P: Route", Vector2(80, 395), Colors::White);
         DrawMenuButton("BACK", 360, 115, 260, 72, 328);
     }
