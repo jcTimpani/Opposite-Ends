@@ -225,12 +225,26 @@ void CGame::KeyboardHandler() {
     }
 
     if (m_bGameLost) {
-        if (m_pKeyboard->TriggerDown('R')) {
+        const bool click = m_pKeyboard->TriggerDown(VK_LBUTTON);
+        const bool retry = m_pKeyboard->TriggerDown('R') ||
+            m_pKeyboard->TriggerDown(VK_RETURN) ||
+            (click && MouseOverRect(kVictoryNextX, kVictoryNextY,
+                kVictoryNextWidth, kVictoryNextHeight));
+        const bool menu = m_pKeyboard->TriggerDown('M') ||
+            (click && MouseOverRect(kVictoryRetryX, kVictorySecondaryY,
+                kVictorySecondaryWidth, kVictorySecondaryHeight));
+        const bool select = m_pKeyboard->TriggerDown('L') ||
+            (click && MouseOverRect(kVictorySelectX, kVictorySecondaryY,
+                kVictorySecondaryWidth, kVictorySecondaryHeight));
+
+        if (retry) {
             m_audio.Play(AudioEffect::Reset);
             m_obstacles.Reset();
             m_exploration.Reset(m_obstacles);
             m_bGameLost = false;
             m_bGameStarted = true;
+            m_allLevelsComplete = false;
+            m_levelError.clear();
             m_previewDirection = '\0';
             ClearRoutePreview();
             m_hintText.clear();
@@ -238,13 +252,23 @@ void CGame::KeyboardHandler() {
             m_primarySprite = eSprite::PrimaryCharaDown;
             m_oppositeSprite = eSprite::OppositeCharaDown;
         }
-        if (m_pKeyboard->TriggerDown('M')) {
+        else if (menu) {
             m_audio.Play(AudioEffect::Click);
             m_bGameWon = false;
             m_bGameLost = false;
             m_bGameStarted = false;
             m_allLevelsComplete = false;
+            m_levelError.clear();
             m_menuPage = MenuPage::Main;
+        }
+        else if (select) {
+            m_audio.Play(AudioEffect::Click);
+            m_bGameWon = false;
+            m_bGameLost = false;
+            m_bGameStarted = false;
+            m_allLevelsComplete = false;
+            m_levelError.clear();
+            m_menuPage = MenuPage::LevelSelect;
         }
         return;
     }
@@ -884,6 +908,53 @@ void CGame::DrawVictoryScreen() {
         "ENTER: Next  R: Retry  L: Levels", Vector2(142, 665), Colors::White);
 }
 
+// Called only from RenderFrame, between BeginFrame and EndFrame.
+void CGame::DrawFailureScreen() {
+    const std::string level = "LEVEL " + std::to_string(m_levelNumber);
+    m_pRenderer->DrawScreenText(level.c_str(), Vector2(306, 66), Colors::White);
+    m_pRenderer->DrawScreenText("MISSION FAILED", Vector2(244, 124), Colors::White);
+
+    // Show three dim stars so the layout mirrors the victory screen.
+    for (int i = 0; i < 3; ++i) {
+        LSpriteDesc2D star{};
+        star.m_nSpriteIndex = static_cast<UINT>(eSprite::Star);
+        star.m_vPos = Vector2(272.0f + 88.0f * i, 475.0f);
+        star.m_fXScale = 64.0f / m_pRenderer->GetWidth(eSprite::Star);
+        star.m_fYScale = 64.0f / m_pRenderer->GetHeight(eSprite::Star);
+        star.m_f4Tint = XMFLOAT4(0.22f, 0.22f, 0.22f, 1.0f);
+        m_pRenderer->Draw(&star);
+    }
+    const char* rating = m_levelPar >= 0 ? "0 / 3 STARS" : "UNRATED - NO PAR";
+    m_pRenderer->DrawScreenText(rating,
+        Vector2(m_levelPar >= 0 ? 302.0f : 233.0f, 295), Colors::White);
+
+    const int best = m_progress.BestMoves(m_levelNumber, m_levelFingerprint);
+    const std::string moves = std::to_string(m_obstacles.MoveCount());
+    const std::string par = m_levelPar >= 0 ? std::to_string(m_levelPar) : "--";
+    const std::string bestText = best >= 0 ? std::to_string(best) : "--";
+    m_pRenderer->DrawScreenText("MOVES", Vector2(126, 350), Colors::Cyan);
+    m_pRenderer->DrawScreenText("PAR", Vector2(335, 350), Colors::Cyan);
+    m_pRenderer->DrawScreenText("BEST", Vector2(531, 350), Colors::Cyan);
+    m_pRenderer->DrawScreenText(moves.c_str(),
+        Vector2(170.0f - 8.0f * moves.size(), 388), Colors::White);
+    m_pRenderer->DrawScreenText(par.c_str(),
+        Vector2(360.0f - 8.0f * par.size(), 388), Colors::White);
+    m_pRenderer->DrawScreenText(bestText.c_str(),
+        Vector2(565.0f - 8.0f * bestText.size(), 388), Colors::White);
+
+    m_pRenderer->DrawScreenText("TRY A DIFFERENT ROUTE", Vector2(195, 435), Colors::Cyan);
+
+    DrawMenuButton("RETRY",
+        kVictoryNextX, kVictoryNextY, kVictoryNextWidth,
+        kVictoryNextHeight, 304.0f);
+    DrawMenuButton("MAIN MENU", kVictoryRetryX, kVictorySecondaryY,
+        kVictorySecondaryWidth, kVictorySecondaryHeight, 135.0f);
+    DrawMenuButton("LEVEL SELECT", kVictorySelectX, kVictorySecondaryY,
+        kVictorySecondaryWidth, kVictorySecondaryHeight, 418.0f);
+    m_pRenderer->DrawScreenText("ENTER: Retry  M: Menu  L: Levels",
+        Vector2(156, 665), Colors::White);
+}
+
 void CGame::RenderFrame() {
     m_pRenderer->BeginFrame();
     if (!m_levelLoaded) {
@@ -892,6 +963,9 @@ void CGame::RenderFrame() {
     }
     else if (m_bGameWon) {
         DrawVictoryScreen();
+    }
+    else if (m_bGameLost) {
+        DrawFailureScreen();
     }
     else if (!m_bGameStarted) {
         DrawStartScreen();
@@ -937,9 +1011,6 @@ void CGame::RenderFrame() {
             m_pRenderer->DrawScreenText(m_hintText.c_str(), Vector2(38, 554), Colors::White);
         if (!m_routeStatus.empty())
             m_pRenderer->DrawScreenText(m_routeStatus.c_str(), Vector2(38, 443), Colors::Cyan);
-        if (isGameLost()) {
-            m_pRenderer->DrawScreenText("GAME LOST! R: RESET", Vector2(130, 355), Colors::White);
-        }
     }
     m_pRenderer->EndFrame();
 }

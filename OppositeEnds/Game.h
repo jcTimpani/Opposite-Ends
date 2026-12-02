@@ -88,6 +88,7 @@ private:
 
     void DrawStartScreen();
     void DrawVictoryScreen();
+    void DrawFailureScreen();
 
     bool MouseOverRect(
         float x,
