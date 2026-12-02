@@ -2,6 +2,7 @@
 #include "ComponentIncludes.h"
 
 #include <Windows.h>
+#include <cstdlib>
 #include <iomanip>
 #include <sstream>
 #include <string>
@@ -21,6 +22,49 @@ namespace {
     constexpr float kVictorySecondaryY = 105.0f;
     constexpr float kVictorySecondaryWidth = 260.0f;
     constexpr float kVictorySecondaryHeight = 62.0f;
+    constexpr float kTutorialButtonX = 360.0f;
+    constexpr float kTutorialButtonY = 135.0f;
+    constexpr float kTutorialButtonWidth = 342.0f;
+    constexpr float kTutorialButtonHeight = 72.0f;
+    constexpr int kTutorialCount = 6;
+
+    struct LevelTutorial {
+        const char* title;
+        const char* lines[4];
+    };
+    // Matched to Levels/level01.txt through level06.txt.
+    constexpr LevelTutorial kTutorials[kTutorialCount] = {
+        { "OPPOSITE MOVEMENT", {
+            "Use WASD or arrow keys to move red.",
+            "Blue moves in the opposite direction.",
+            "Both astronauts must reach their own goals.",
+            "Z: Undo    R: Restart    H: Hint" } },
+        { "ICE AND WALLS", {
+            "Walls block movement.",
+            "Step onto ice to slide in that direction.",
+            "You stop at an obstacle or leave the ice.",
+            "One astronaut can move while the other is blocked." } },
+        { "EMPTY SPACE", {
+            "Stay on the solid floor tiles.",
+            "Moving into a gap or off the board is fatal.",
+            "Watch both astronauts before every move.",
+            "Use H for a hint or P for a route preview." } },
+        { "PUSHABLE CRATES", {
+            "Walk into a crate to push it forward.",
+            "The space beyond it must be free and solid.",
+            "Crates slide when pushed onto ice.",
+            "You cannot pull crates." } },
+        { "PRESSURE PLATES AND DOORS", {
+            "Red doors are closed barriers you cannot cross.",
+            "Stand on a yellow plate or push a crate onto it.",
+            "A pressed plate turns green and opens the doors.",
+            "Keep a plate pressed to hold the doors open." } },
+        { "TELEPORTATION PORTALS", {
+            "Step onto a portal to prepare to teleport.",
+            "Your next move sends you to its matching exit.",
+            "If the exit is blocked, movement is normal.",
+            "Crates can teleport when pushed into a portal." } }
+    };
 }
 
 std::vector<int> g_numStarsPerLevel = { 0, 0, 0, 0, 0, 0, 0 }; // size must be the same as # levels
@@ -95,7 +139,10 @@ bool CGame::LoadLevel(int number) {
     std::string error;
     for (const std::string& prefix : prefixes) {
         if (m_obstacles.LoadFromFile(prefix + name.str(), &error)) {
+            m_moveAnimationDuration = std::chrono::milliseconds(0);
             m_levelNumber = number;
+            m_showLevelTutorial = number >= 1 && number <= kTutorialCount &&
+                !m_tutorialSeen[number - 1];
             m_levelLoaded = true;
             m_levelError.clear();
             m_allLevelsComplete = false;
@@ -170,6 +217,28 @@ void CGame::LoadImages() {
 void CGame::KeyboardHandler() {
     m_pKeyboard->GetState();
     if (!m_levelLoaded) return;
+
+    // A lesson is modal: dismissing it cannot also move an astronaut.
+    // Initialize preloads level 1, so only intercept after Play/Level Select.
+    if (m_bGameStarted && m_showLevelTutorial) {
+        const bool click = m_pKeyboard->TriggerDown(VK_LBUTTON);
+        if (m_pKeyboard->TriggerDown(VK_RETURN) ||
+            (click && MouseOverRect(kTutorialButtonX, kTutorialButtonY,
+                kTutorialButtonWidth, kTutorialButtonHeight))) {
+            m_audio.Play(AudioEffect::Click);
+            if (m_levelNumber >= 1 && m_levelNumber <= kTutorialCount)
+                m_tutorialSeen[m_levelNumber - 1] = true;
+            m_showLevelTutorial = false;
+        }
+        else if (m_pKeyboard->TriggerDown(VK_ESCAPE) ||
+            m_pKeyboard->TriggerDown('M')) {
+            m_audio.Play(AudioEffect::Click);
+            m_showLevelTutorial = false;
+            m_bGameStarted = false;
+            m_menuPage = MenuPage::LevelSelect;
+        }
+        return;
+    }
 
     // Visual-only accessibility toggle; does not affect stars or move count.
     if (m_bGameStarted && m_pKeyboard->TriggerDown('V')) {
@@ -352,6 +421,10 @@ void CGame::KeyboardHandler() {
         return;
     }
 
+    // The board is already at its destination; wait for the sprites to catch up.
+    // Also protect the terminal board state on the frame the animation ends.
+    if (IsMoveAnimating() || IsGameWon() || isGameLost()) return;
+
     if (m_pKeyboard->TriggerDown('R')) {
         m_audio.Play(AudioEffect::Reset);
         m_obstacles.Reset();
@@ -503,6 +576,7 @@ void CGame::TryMove(int dr, int dc) {
         m_previewDirection = '\0';
         ClearRoutePreview();
         m_exploration.Refresh(m_obstacles);
+        BeginMoveAnimation(red, blue);
 
         // Terminal sounds are handled once by GameWon/GameLost.
         if (m_obstacles.IsWon() || m_obstacles.IsLost()) return;
@@ -530,6 +604,50 @@ void CGame::TryMove(int dr, int dc) {
     else {
         m_audio.Play(AudioEffect::Blocked);
     }
+}
+
+bool CGame::IsMoveAnimating() const {
+    return m_moveAnimationDuration.count() > 0 &&
+        std::chrono::steady_clock::now() - m_moveAnimationStart <
+        m_moveAnimationDuration;
+}
+
+void CGame::BeginMoveAnimation(GridPosition primaryFrom, GridPosition oppositeFrom) {
+    const auto primaryTo = m_obstacles.PrimaryPosition();
+    const auto oppositeTo = m_obstacles.OppositePosition();
+    // Portals are instantaneous: do not visually travel across unrelated tiles.
+    const auto startFor = [this](GridPosition from, GridPosition to) {
+        if (m_obstacles.IsPortal(from) && m_obstacles.IsPortalDestination(to))
+            return to;
+        return from;
+    };
+    m_primaryAnimationFrom = startFor(primaryFrom, primaryTo);
+    m_oppositeAnimationFrom = startFor(oppositeFrom, oppositeTo);
+    const auto distance = [](GridPosition a, GridPosition b) {
+        return std::abs(a.row - b.row) + std::abs(a.col - b.col);
+    };
+    const int redDistance = distance(m_primaryAnimationFrom, primaryTo);
+    const int blueDistance = distance(m_oppositeAnimationFrom, oppositeTo);
+    const int tiles = redDistance > blueDistance ? redDistance : blueDistance;
+    const int duration = tiles == 0 ? 0 : 120 + 35 * (tiles - 1);
+    m_moveAnimationDuration = std::chrono::milliseconds(duration > 250 ? 250 : duration);
+    m_moveAnimationStart = std::chrono::steady_clock::now();
+}
+
+Vector2 CGame::AnimatedCharacterPosition(const GridPosition& from,
+    const GridPosition& to) const {
+    const Vector2 destination = CellCenter(to.row, to.col);
+    if (!IsMoveAnimating()) return destination;
+    const Vector2 origin = CellCenter(from.row, from.col);
+    const float elapsed = std::chrono::duration<float, std::milli>(
+        std::chrono::steady_clock::now() - m_moveAnimationStart).count();
+    float t = elapsed / static_cast<float>(m_moveAnimationDuration.count());
+    if (t >= 1.0f) return destination;
+    if (t < 0.0f) t = 0.0f;
+    // Smoothstep eases in and out without overshooting the destination.
+    t = t * t * (3.0f - 2.0f * t);
+    return Vector2(origin.x + (destination.x - origin.x) * t,
+        origin.y + (destination.y - origin.y) * t);
 }
 
 Vector2 CGame::CellCenter(int row, int col) const {
@@ -671,10 +789,10 @@ void CGame::DrawCrate(int row, int col) {
     m_pRenderer->Draw(&crate);
 }
 
-void CGame::DrawCharacter(eSprite sprite, const GridPosition& position) {
+void CGame::DrawCharacter(eSprite sprite, const Vector2& position) {
     LSpriteDesc2D character;
     character.m_nSpriteIndex = static_cast<UINT>(sprite);
-    character.m_vPos = CellCenter(position.row, position.col);
+    character.m_vPos = position;
     character.m_fXScale = CHARACTER_SIZE / m_pRenderer->GetWidth(sprite);
     character.m_fYScale = CHARACTER_SIZE / m_pRenderer->GetHeight(sprite);
     m_pRenderer->Draw(&character);
@@ -955,6 +1073,83 @@ void CGame::DrawFailureScreen() {
         Vector2(156, 665), Colors::White);
 }
 
+// Render only between BeginFrame and EndFrame, just like the results screens.
+void CGame::DrawLevelTutorial() {
+    if (m_levelNumber < 1 || m_levelNumber > kTutorialCount) return;
+    const auto& lesson = kTutorials[m_levelNumber - 1];
+    const auto centerText = [this](const char* text, float y, bool accent = false) {
+        // Approximate centering for the existing 24px AverageSans spritefont.
+        const float x = 360.0f - 6.0f * std::char_traits<char>::length(text);
+        m_pRenderer->DrawScreenText(text, Vector2(x, y),
+            accent ? Colors::Cyan : Colors::White);
+    };
+    const auto icon = [this](eSprite sprite, float x, float y, float size,
+        const XMFLOAT4& tint = XMFLOAT4(1, 1, 1, 1)) {
+        LSpriteDesc2D desc{};
+        desc.m_nSpriteIndex = static_cast<UINT>(sprite);
+        desc.m_vPos = Vector2(x, SCREEN_HEIGHT - y);
+        desc.m_fXScale = size / m_pRenderer->GetWidth(sprite);
+        desc.m_fYScale = size / m_pRenderer->GetHeight(sprite);
+        desc.m_f4Tint = tint;
+        m_pRenderer->Draw(&desc);
+    };
+    const std::string header = "LEVEL " + std::to_string(m_levelNumber) +
+        " - TUTORIAL";
+    centerText(header.c_str(), 62);
+    centerText(lesson.title, 120, true);
+
+    // Small visual examples use the real in-game sprites and door colors.
+    // These are illustrative only; they never modify the puzzle board.
+    switch (m_levelNumber) {
+    case 1:
+        icon(eSprite::PrimaryCharaRight, 220, 238, 74);
+        icon(eSprite::PrimaryGoal, 310, 238, 56);
+        icon(eSprite::OppositeGoal, 410, 238, 56);
+        icon(eSprite::OppositeCharaLeft, 500, 238, 74);
+        centerText("RED >             < BLUE", 292);
+        break;
+    case 2:
+        icon(eSprite::PrimaryCharaRight, 220, 238, 64);
+        icon(eSprite::Ice, 310, 238, 70);
+        icon(eSprite::Ice, 380, 238, 70);
+        icon(eSprite::Wall, 450, 238, 70);
+        centerText("SLIDE                  STOP", 292);
+        break;
+    case 3:
+        icon(eSprite::Tile, 255, 238, 72, XMFLOAT4(0.65f, 0.65f, 0.65f, 1));
+        icon(eSprite::PrimaryCharaRight, 255, 238, 62);
+        icon(eSprite::Tile, 465, 238, 72, XMFLOAT4(0.65f, 0.65f, 0.65f, 1));
+        centerText("GAP - DO NOT CROSS", 292);
+        break;
+    case 4:
+        icon(eSprite::PrimaryCharaRight, 230, 238, 70);
+        icon(eSprite::Crate, 330, 238, 66);
+        icon(eSprite::Ice, 440, 238, 70);
+        centerText("PUSH CRATE ONTO ICE", 292);
+        break;
+    case 5:
+        icon(eSprite::Tile, 175, 238, 65, XMFLOAT4(0.97f, 0.70f, 0.13f, 1));
+        icon(eSprite::Tile, 315, 238, 65, XMFLOAT4(0.15f, 0.85f, 0.24f, 1));
+        icon(eSprite::Crate, 315, 238, 55);
+        icon(eSprite::Tile, 455, 238, 65, XMFLOAT4(0.86f, 0.15f, 0.18f, 1.0f));
+        icon(eSprite::Tile, 545, 238, 65, XMFLOAT4(0.16f, 0.75f, 0.34f, 1.0f));
+        centerText("PLATE     PRESSED      CLOSED DOOR   OPEN DOOR", 292);
+        break;
+    case 6:
+        icon(eSprite::Portal, 255, 238, 74);
+        icon(eSprite::PortalDestination, 465, 238, 74);
+        centerText("ENTRANCE               EXIT", 292);
+        break;
+    }
+
+    for (int i = 0; i < 4; ++i)
+        centerText(lesson.lines[i], 345.0f + 39.0f * i);
+
+    DrawMenuButton("CONTINUE", kTutorialButtonX, kTutorialButtonY,
+        kTutorialButtonWidth, kTutorialButtonHeight, 288.0f);
+    centerText("ENTER: Continue    ESC: Level Select", 665);
+}
+
 void CGame::RenderFrame() {
     m_pRenderer->BeginFrame();
     if (!m_levelLoaded) {
@@ -970,10 +1165,15 @@ void CGame::RenderFrame() {
     else if (!m_bGameStarted) {
         DrawStartScreen();
     }
+    else if (m_showLevelTutorial) {
+        DrawLevelTutorial();
+    }
     else {
         DrawGameGrid();
-        DrawCharacter(m_primarySprite, m_obstacles.PrimaryPosition());
-        DrawCharacter(m_oppositeSprite, m_obstacles.OppositePosition());
+        DrawCharacter(m_primarySprite, AnimatedCharacterPosition(
+            m_primaryAnimationFrom, m_obstacles.PrimaryPosition()));
+        DrawCharacter(m_oppositeSprite, AnimatedCharacterPosition(
+            m_oppositeAnimationFrom, m_obstacles.OppositePosition()));
         DrawVisibilityOverlay();
         DrawRouteOverlay();
         DrawHintGhosts();
@@ -1017,13 +1217,13 @@ void CGame::RenderFrame() {
 
 void CGame::ProcessFrame() {
     KeyboardHandler();
-    if (m_bGameStarted && !m_bGameWon && IsGameWon()) {
+    if (m_bGameStarted && !m_showLevelTutorial && !IsMoveAnimating() && !m_bGameWon && IsGameWon()) {
         GameWon();
     }
-    else if (m_bGameStarted && !m_bGameLost && isGameLost()) {
+    else if (m_bGameStarted && !m_showLevelTutorial && !IsMoveAnimating() && !m_bGameLost && isGameLost()) {
         GameLost();
     }
-    m_audio.SetMusic(!m_bGameStarted ? AudioMusic::Menu :
+    m_audio.SetMusic((!m_bGameStarted || m_showLevelTutorial) ? AudioMusic::Menu :
         (m_bGameWon || m_bGameLost) ? AudioMusic::None : AudioMusic::Gameplay);
     RenderFrame();
 }

@@ -89,6 +89,9 @@ private:
     void DrawStartScreen();
     void DrawVictoryScreen();
     void DrawFailureScreen();
+    void DrawLevelTutorial();
+    bool m_showLevelTutorial = false;
+    bool m_tutorialSeen[6]{}; // Acknowledge each lesson once per game session.
 
     bool MouseOverRect(
         float x,
@@ -112,6 +115,16 @@ private:
     using GridPosition = ObstacleSystem::Position;
 
     ObstacleSystem m_obstacles;
+
+    // Rendering-only movement; the puzzle board still updates atomically.
+    GridPosition m_primaryAnimationFrom{0, 0};
+    GridPosition m_oppositeAnimationFrom{0, 0};
+    std::chrono::steady_clock::time_point m_moveAnimationStart{};
+    std::chrono::milliseconds m_moveAnimationDuration{0};
+    bool IsMoveAnimating() const;
+    void BeginMoveAnimation(GridPosition primaryFrom, GridPosition oppositeFrom);
+    Vector2 AnimatedCharacterPosition(const GridPosition& from,
+        const GridPosition& to) const;
 
     std::vector<std::pair<eSprite, eSprite>>
         m_facingHistory;
@@ -152,7 +165,7 @@ private:
 
     void DrawCharacter(
         eSprite sprite,
-        const GridPosition& position
+        const Vector2& position
     );
 
     void DrawCrate(int row, int col);
