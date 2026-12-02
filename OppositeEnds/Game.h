@@ -50,6 +50,7 @@ private:
     std::uint64_t m_levelFingerprint = 0;
     int m_levelPar = -1;
     int m_winStars = 0;
+    bool m_winNewBest = false;
     bool m_scoreSaveFailed = false;
 
     std::chrono::steady_clock::time_point
@@ -86,6 +87,7 @@ private:
     void ClearRoutePreview();
 
     void DrawStartScreen();
+    void DrawVictoryScreen();
 
     bool MouseOverRect(
         float x,

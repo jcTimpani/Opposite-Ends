@@ -9,6 +9,20 @@
 using AudioEffect = AudioManager::Effect;
 using AudioMusic = AudioManager::Music;
 
+// Shared victory-button geometry: sprite positions and mouse hit tests use
+// bottom-up logical screen coordinates, unlike DrawScreenText.
+namespace {
+    constexpr float kVictoryNextX = 360.0f;
+    constexpr float kVictoryNextY = 190.0f;
+    constexpr float kVictoryNextWidth = 342.0f;
+    constexpr float kVictoryNextHeight = 72.0f;
+    constexpr float kVictoryRetryX = 215.0f;
+    constexpr float kVictorySelectX = 505.0f;
+    constexpr float kVictorySecondaryY = 105.0f;
+    constexpr float kVictorySecondaryWidth = 260.0f;
+    constexpr float kVictorySecondaryHeight = 62.0f;
+}
+
 std::vector<int> g_numStarsPerLevel = { 0, 0, 0, 0, 0, 0, 0 }; // size must be the same as # levels
 
 void CGame::ClearRoutePreview() {
@@ -164,13 +178,27 @@ void CGame::KeyboardHandler() {
     }
 
     if (m_bGameWon) {
-        if (m_pKeyboard->TriggerDown('R')) {
+        const bool click = m_pKeyboard->TriggerDown(VK_LBUTTON);
+        const bool retry = m_pKeyboard->TriggerDown('R') ||
+            (click && MouseOverRect(kVictoryRetryX, kVictorySecondaryY,
+                kVictorySecondaryWidth, kVictorySecondaryHeight));
+        const bool select = m_pKeyboard->TriggerDown('L') ||
+            (click && MouseOverRect(kVictorySelectX, kVictorySecondaryY,
+                kVictorySecondaryWidth, kVictorySecondaryHeight));
+        const bool next = m_pKeyboard->TriggerDown(VK_RETURN) ||
+            (click && MouseOverRect(kVictoryNextX, kVictoryNextY,
+                kVictoryNextWidth, kVictoryNextHeight));
+        const bool finalLevel = m_levelNumber >=
+            static_cast<int>(g_numStarsPerLevel.size());
+
+        if (retry) {
             m_audio.Play(AudioEffect::Reset);
             m_obstacles.Reset();
             m_exploration.Reset(m_obstacles);
             m_bGameWon = false;
             m_bGameStarted = true;
             m_allLevelsComplete = false;
+            m_levelError.clear();
             m_facingHistory.clear();
             m_hintText.clear();
             m_previewDirection = '\0';
@@ -178,15 +206,17 @@ void CGame::KeyboardHandler() {
             m_primarySprite = eSprite::PrimaryCharaDown;
             m_oppositeSprite = eSprite::OppositeCharaDown;
         }
-        if (m_pKeyboard->TriggerDown('M')) {
+        else if (select || m_pKeyboard->TriggerDown('M') ||
+            (next && (finalLevel || m_allLevelsComplete))) {
             m_audio.Play(AudioEffect::Click);
             m_bGameWon = false;
             m_bGameLost = false;
             m_bGameStarted = false;
             m_allLevelsComplete = false;
-            m_menuPage = MenuPage::Main;
+            m_levelError.clear();
+            m_menuPage = select ? MenuPage::LevelSelect : MenuPage::Main;
         }
-        else if (m_pKeyboard->TriggerDown(VK_RETURN)) {
+        else if (next) {
             m_audio.Play(AudioEffect::Click);
             if (!LoadLevel(m_levelNumber + 1))
                 m_allLevelsComplete = m_levelError.find("Cannot open ") == 0;
@@ -795,13 +825,75 @@ void CGame::DrawRouteOverlay() {
     }
 }
 
+// Called only from RenderFrame, between BeginFrame and EndFrame.
+void CGame::DrawVictoryScreen() {
+    const bool finalLevel = m_levelNumber >=
+        static_cast<int>(g_numStarsPerLevel.size());
+    const std::string level = "LEVEL " + std::to_string(m_levelNumber);
+    m_pRenderer->DrawScreenText(level.c_str(), Vector2(306, 66), Colors::White);
+    m_pRenderer->DrawScreenText("MISSION COMPLETE", Vector2(220, 124), Colors::Cyan);
+
+    // Always draw three slots; only this run's earned stars are bright.
+    for (int i = 0; i < 3; ++i) {
+        LSpriteDesc2D star{};
+        star.m_nSpriteIndex = static_cast<UINT>(eSprite::Star);
+        star.m_vPos = Vector2(272.0f + 88.0f * i, 475.0f);
+        star.m_fXScale = 64.0f / m_pRenderer->GetWidth(eSprite::Star);
+        star.m_fYScale = 64.0f / m_pRenderer->GetHeight(eSprite::Star);
+        star.m_f4Tint = i < m_winStars ? XMFLOAT4(1, 1, 1, 1) :
+            XMFLOAT4(0.22f, 0.22f, 0.22f, 1.0f);
+        m_pRenderer->Draw(&star);
+    }
+    const std::string rating = m_winStars > 0 ?
+        std::to_string(m_winStars) + " / 3 STARS" : "UNRATED - NO PAR";
+    m_pRenderer->DrawScreenText(rating.c_str(),
+        Vector2(m_winStars > 0 ? 285.0f : 233.0f, 295), Colors::White);
+
+    const int best = m_progress.BestMoves(m_levelNumber, m_levelFingerprint);
+    const std::string moves = std::to_string(m_obstacles.MoveCount());
+    const std::string par = m_levelPar >= 0 ? std::to_string(m_levelPar) : "--";
+    const std::string bestText = best >= 0 ? std::to_string(best) : "--";
+    m_pRenderer->DrawScreenText("MOVES", Vector2(126, 350), Colors::Cyan);
+    m_pRenderer->DrawScreenText("PAR", Vector2(335, 350), Colors::Cyan);
+    m_pRenderer->DrawScreenText("BEST", Vector2(531, 350), Colors::Cyan);
+    m_pRenderer->DrawScreenText(moves.c_str(),
+        Vector2(170.0f - 8.0f * moves.size(), 388), Colors::White);
+    m_pRenderer->DrawScreenText(par.c_str(),
+        Vector2(360.0f - 8.0f * par.size(), 388), Colors::White);
+    m_pRenderer->DrawScreenText(bestText.c_str(),
+        Vector2(565.0f - 8.0f * bestText.size(), 388), Colors::White);
+
+    if (m_scoreSaveFailed)
+        m_pRenderer->DrawScreenText("Best score not saved", Vector2(230, 435), Colors::White);
+    else if (m_winNewBest)
+        m_pRenderer->DrawScreenText("NEW PERSONAL BEST", Vector2(220, 435), Colors::Cyan);
+    else if (finalLevel || m_allLevelsComplete)
+        m_pRenderer->DrawScreenText("FINAL LEVEL COMPLETE", Vector2(200, 435), Colors::Cyan);
+    if (!m_levelError.empty() && !m_allLevelsComplete)
+        m_pRenderer->DrawScreenText("NEXT LEVEL FILE INVALID", Vector2(190, 466), Colors::White);
+
+    const bool returnToMenu = finalLevel || m_allLevelsComplete;
+    DrawMenuButton(returnToMenu ? "MAIN MENU" : "NEXT LEVEL",
+        kVictoryNextX, kVictoryNextY, kVictoryNextWidth,
+        kVictoryNextHeight, returnToMenu ? 282.0f : 280.0f);
+    DrawMenuButton("RETRY", kVictoryRetryX, kVictorySecondaryY,
+        kVictorySecondaryWidth, kVictorySecondaryHeight, 172);
+    DrawMenuButton("LEVEL SELECT", kVictorySelectX, kVictorySecondaryY,
+        kVictorySecondaryWidth, kVictorySecondaryHeight, 418);
+    m_pRenderer->DrawScreenText(returnToMenu ? "ENTER: Menu  R: Retry  L: Levels" :
+        "ENTER: Next  R: Retry  L: Levels", Vector2(142, 665), Colors::White);
+}
+
 void CGame::RenderFrame() {
     m_pRenderer->BeginFrame();
     if (!m_levelLoaded) {
         m_pRenderer->DrawScreenText("ERROR: Level file not found or invalid", Vector2(35, 360), Colors::White);
         m_pRenderer->DrawScreenText("Check Levels/level01.txt", Vector2(35, 325), Colors::White);
     }
-    else if (!m_bGameStarted && !m_bGameWon) {
+    else if (m_bGameWon) {
+        DrawVictoryScreen();
+    }
+    else if (!m_bGameStarted) {
         DrawStartScreen();
     }
     else {
@@ -845,18 +937,6 @@ void CGame::RenderFrame() {
             m_pRenderer->DrawScreenText(m_hintText.c_str(), Vector2(38, 554), Colors::White);
         if (!m_routeStatus.empty())
             m_pRenderer->DrawScreenText(m_routeStatus.c_str(), Vector2(38, 443), Colors::Cyan);
-        if (m_bGameWon) {
-            const char* message = m_allLevelsComplete ? "ALL LEVELS COMPLETE!" :
-                (!m_levelError.empty() ? "NEXT LEVEL FILE INVALID" :
-                    "LEVEL COMPLETE! ENTER: NEXT");
-            m_pRenderer->DrawScreenText(message, Vector2(130, 355), Colors::White);
-            const std::string rating = m_winStars > 0
-                ? "Stars: " + std::to_string(m_winStars) + "/3"
-                : "Stars: unavailable (no par)";
-            m_pRenderer->DrawScreenText(rating.c_str(), Vector2(130, 315), Colors::White);
-            if (m_scoreSaveFailed)
-                m_pRenderer->DrawScreenText("Best score not saved", Vector2(130, 275), Colors::White);
-        }
         if (isGameLost()) {
             m_pRenderer->DrawScreenText("GAME LOST! R: RESET", Vector2(130, 355), Colors::White);
         }
@@ -887,8 +967,10 @@ void CGame::GameWon() {
     m_bGameWon = true;
     m_bGameLost = false;
     m_winStars = LevelProgress::StarsFor(m_obstacles.MoveCount(), m_levelPar);
-    m_progress.RecordCompletion(
+    m_winNewBest = m_progress.RecordCompletion(
         m_levelNumber, m_levelFingerprint, m_obstacles.MoveCount());
+    m_scoreSaveFailed = m_levelFingerprint == 0 ||
+        !m_progress.Save("OppositeEnds_scores.txt");
 
 	// Update the global star count if the player earned more stars than before.
     if (m_winStars > g_numStarsPerLevel.at(m_levelNumber - 1)) {
