@@ -41,6 +41,12 @@ private:
 
     int m_levelNumber = 1;
 
+    // Set true for sequential campaign progression; false for level testing.
+    static constexpr bool ENFORCE_LEVEL_UNLOCKS = true;
+    int m_highestUnlockedLevel = 1;
+    void RefreshLevelUnlocks();
+    bool IsLevelUnlocked(int level) const;
+
     std::string m_levelError;
     std::string m_hintText;
 
@@ -106,7 +112,8 @@ private:
         float y,
         float width,
         float height,
-        float textX
+        float textX,
+        bool enabled = true
     );
 
     // =========================
@@ -115,6 +122,15 @@ private:
     using GridPosition = ObstacleSystem::Position;
 
     ObstacleSystem m_obstacles;
+
+    // Rendering-only death effect; board state and score stay unchanged.
+    std::chrono::steady_clock::time_point m_deathAnimationStart{};
+    float m_deathShakeX = 0.0f;
+    float m_deathShakeY = 0.0f;
+    float DeathAnimationProgress() const;
+    bool IsDeathAnimating() const;
+    bool HasAstronautDied(const GridPosition& position) const;
+    void DrawDeathParticles(float progress);
 
     // Rendering-only movement; the puzzle board still updates atomically.
     GridPosition m_primaryAnimationFrom{0, 0};

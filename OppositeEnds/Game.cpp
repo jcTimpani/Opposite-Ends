@@ -3,6 +3,7 @@
 
 #include <Windows.h>
 #include <cstdlib>
+#include <cmath>
 #include <iomanip>
 #include <sstream>
 #include <string>
@@ -27,6 +28,53 @@ namespace {
     constexpr float kTutorialButtonWidth = 342.0f;
     constexpr float kTutorialButtonHeight = 72.0f;
     constexpr int kTutorialCount = 6;
+    constexpr float kDeathDurationSeconds = 0.65f;
+    constexpr float kDeathShakePixels = 7.0f;
+    constexpr int kDeathParticleCount = 24;
+
+    // Glyph metrics extracted from Media/fonts/AverageSans_24.spritefont.
+    // Measure visible glyph bounds instead of assuming a fixed character width.
+    struct GlyphMetrics { int width, xOffset, xAdvance; };
+    static constexpr GlyphMetrics glyphs[] = {
+            {1, 21, -13}, {4, 7, -3}, {8, 5, -4}, {16, 5, -4}, {14, 6, -3},
+            {24, 6, -5}, {20, 6, -4}, {4, 5, -5}, {9, 7, -5}, {8, 6, -3},
+            {13, 6, -4}, {16, 5, -4}, {5, 5, -3}, {10, 6, -5}, {4, 6, -5},
+            {9, 5, -5}, {15, 7, -3}, {9, 5, -2}, {14, 6, -3}, {14, 6, -3},
+            {16, 5, -5}, {14, 6, -4}, {15, 7, -4}, {14, 6, -5}, {14, 7, -3},
+            {15, 6, -3}, {4, 6, -5}, {6, 5, -4}, {15, 6, -4}, {16, 5, -4},
+            {15, 6, -4}, {10, 6, -4}, {23, 7, -4}, {20, 5, -5}, {15, 7, -4},
+            {18, 6, -4}, {19, 7, -4}, {14, 7, -4}, {13, 7, -4}, {19, 6, -3},
+            {18, 7, -3}, {4, 7, -3}, {8, 3, -2}, {16, 7, -5}, {13, 7, -5},
+            {24, 7, -3}, {19, 7, -3}, {22, 6, -4}, {14, 7, -4}, {22, 6, -4},
+            {16, 7, -5}, {14, 6, -4}, {16, 5, -5}, {17, 7, -3}, {19, 5, -5},
+            {28, 5, -5}, {21, 5, -5}, {18, 5, -5}, {18, 6, -5}, {8, 7, -4},
+            {9, 5, -5}, {8, 6, -3}, {15, 6, -4}, {15, 5, -5}, {7, 4, -2},
+            {12, 6, -3}, {14, 7, -4}, {12, 6, -5}, {14, 6, -3}, {13, 6, -4},
+            {11, 5, -6}, {15, 5, -5}, {13, 7, -3}, {4, 7, -3}, {9, 2, -3},
+            {13, 7, -5}, {3, 7, -3}, {22, 7, -3}, {13, 7, -3}, {14, 6, -4},
+            {14, 7, -4}, {14, 6, -3}, {8, 7, -5}, {11, 6, -5}, {10, 6, -5},
+            {13, 7, -3}, {14, 5, -5}, {21, 5, -5}, {15, 5, -6}, {15, 4, -5},
+            {13, 5, -4}, {9, 7, -5}, {3, 8, -2}, {10, 5, -4}, {16, 5, -4},
+    };
+    float CenteredTextX(const char* text, float center) {
+        float pen = 0.0f;
+        float left = 0.0f, right = 0.0f;
+        bool visible = false;
+        for (const char* p = text; *p; ++p) {
+            const unsigned char c = static_cast<unsigned char>(*p);
+            const auto& g = glyphs[(c >= 32 && c <= 126 ? c : '?') - 32];
+            pen += static_cast<float>(g.xOffset);
+            if (pen < 0.0f) pen = 0.0f;
+            if (c != ' ') {
+                if (!visible || pen < left) left = pen;
+                if (!visible || pen + g.width > right) right = pen + g.width;
+                visible = true;
+            }
+            pen += static_cast<float>(g.width + g.xAdvance);
+        }
+        return center - (left + right) * 0.5f;
+    }
+
 
     struct LevelTutorial {
         const char* title;
@@ -38,7 +86,7 @@ namespace {
             "Use WASD or arrow keys to move red.",
             "Blue moves in the opposite direction.",
             "Both astronauts must reach their own goals.",
-            "Z: Undo    R: Restart    H: Hint" } },
+            nullptr } },
         { "ICE AND WALLS", {
             "Walls block movement.",
             "Step onto ice to slide in that direction.",
@@ -48,7 +96,7 @@ namespace {
             "Stay on the solid floor tiles.",
             "Moving into a gap or off the board is fatal.",
             "Watch both astronauts before every move.",
-            "Use H for a hint or P for a route preview." } },
+            nullptr } },
         { "PUSHABLE CRATES", {
             "Walk into a crate to push it forward.",
             "The space beyond it must be free and solid.",
@@ -81,6 +129,7 @@ void CGame::Initialize() {
     m_pRenderer->SetBgColor(background);
     LoadImages();
     m_progress.Load("OppositeEnds_scores.txt");
+    RefreshLevelUnlocks();
     m_levelLoaded = LoadLevel(1);
     m_bGameStarted = false;
     m_bGameWon = false;
@@ -111,8 +160,8 @@ bool CGame::MouseOverRect(float x, float y,
 }
 
 void CGame::DrawMenuButton(const char* label,
-    float x, float y, float width, float height, float textX) {
-    const bool hover = MouseOverRect(x, y, width, height);
+    float x, float y, float width, float height, float textX, bool enabled) {
+    const bool hover = enabled && MouseOverRect(x, y, width, height);
     const eSprite sprite = hover ? eSprite::MenuButtonHover : eSprite::MenuButton;
 
     LSpriteDesc2D button{};
@@ -120,13 +169,42 @@ void CGame::DrawMenuButton(const char* label,
     button.m_vPos = Vector2(x, y);
     button.m_fXScale = width / m_pRenderer->GetWidth(sprite);
     button.m_fYScale = height / m_pRenderer->GetHeight(sprite);
-    button.m_f4Tint = XMFLOAT4(1, 1, 1, 1);
+    button.m_f4Tint = enabled ? XMFLOAT4(1, 1, 1, 1) :
+        XMFLOAT4(0.58f, 0.58f, 0.58f, 1.0f);
     m_pRenderer->Draw(&button);
 
     // The sprite position uses bottom-up Y, whereas DrawScreenText is top-down.
     // Offset the text by approximately half of the 24px spritefont height.
     const float textTop = SCREEN_HEIGHT - y - 13.0f;
-    m_pRenderer->DrawScreenText(label, Vector2(textX, textTop), Colors::White);
+    m_pRenderer->DrawScreenText(label, Vector2(textX, textTop),
+        enabled ? Colors::White : Colors::Gray);
+}
+
+// Calculate the contiguous campaign unlock frontier from saved completions.
+// BestMoves is valid even when a completed level has no star rating.
+void CGame::RefreshLevelUnlocks() {
+    m_highestUnlockedLevel = 1;
+    if (!ENFORCE_LEVEL_UNLOCKS) return;
+
+    const int count = static_cast<int>(g_numStarsPerLevel.size());
+    const std::string prefixes[] = { "", "../", "../../", "../../../" };
+    for (int level = 1; level < count; ++level) {
+        std::ostringstream name;
+        name << "Levels/level" << std::setfill('0') << std::setw(2) << level << ".txt";
+        std::uint64_t fingerprint = 0;
+        for (const auto& prefix : prefixes) {
+            fingerprint = LevelProgress::FingerprintFile(prefix + name.str());
+            if (fingerprint != 0) break;
+        }
+        if (fingerprint == 0 || m_progress.BestMoves(level, fingerprint) < 0)
+            break;
+        m_highestUnlockedLevel = level + 1;
+    }
+}
+
+bool CGame::IsLevelUnlocked(int level) const {
+    return level >= 1 && level <= static_cast<int>(g_numStarsPerLevel.size()) &&
+        (!ENFORCE_LEVEL_UNLOCKS || level <= m_highestUnlockedLevel);
 }
 
 bool CGame::LoadLevel(int number) {
@@ -217,6 +295,8 @@ void CGame::LoadImages() {
 void CGame::KeyboardHandler() {
     m_pKeyboard->GetState();
     if (!m_levelLoaded) return;
+    // Ignore actions until the fatal move and its visual effect finish.
+    if (IsDeathAnimating()) return;
 
     // A lesson is modal: dismissing it cannot also move an astronaut.
     // Initialize preloads level 1, so only intercept after Play/Level Select.
@@ -408,8 +488,10 @@ void CGame::KeyboardHandler() {
                 }
 
                 if (MouseOverRect(x, y, 90, 70)) {
-                    m_audio.Play(AudioEffect::Click);
-                    LoadLevel(level);
+                    if (IsLevelUnlocked(level)) {
+                        m_audio.Play(AudioEffect::Click);
+                        LoadLevel(level);
+                    }
                     break;
                 }
             }
@@ -653,8 +735,8 @@ Vector2 CGame::AnimatedCharacterPosition(const GridPosition& from,
 Vector2 CGame::CellCenter(int row, int col) const {
     const float left = (SCREEN_WIDTH - m_obstacles.Width() * TILE_SIZE) / 2.0f;
     const float top = (SCREEN_HEIGHT - m_obstacles.Height() * TILE_SIZE) / 2.0f;
-    return Vector2(left + (col + 0.5f) * TILE_SIZE,
-        SCREEN_HEIGHT - (top + (row + 0.5f) * TILE_SIZE));
+    return Vector2(left + (col + 0.5f) * TILE_SIZE + m_deathShakeX,
+        SCREEN_HEIGHT - (top + (row + 0.5f) * TILE_SIZE) + m_deathShakeY);
 }
 
 
@@ -711,14 +793,22 @@ void CGame::DrawStartScreen() {
         DrawMenuButton("BACK", 360, 115, 260, 70, 328);
     }
     else if (m_menuPage == MenuPage::LevelSelect) {
-        m_pRenderer->DrawScreenText("SELECT LEVEL", Vector2(255, 110), Colors::Cyan);
+        m_pRenderer->DrawScreenText("SELECT LEVEL", Vector2(CenteredTextX("SELECT LEVEL", 360.0f), 110), Colors::Cyan);
+        if (ENFORCE_LEVEL_UNLOCKS) {
+            const char* message = "Complete a level to unlock the next.";
+            m_pRenderer->DrawScreenText(message,
+                Vector2(CenteredTextX(message, 360.0f), 195), Colors::White);
+        }
 
         for (int level = 1; level <= 5; ++level) {
             const float x = 120.0f + (level - 1) * 115.0f;
             const float y = 420.0f;
             const std::string name = std::to_string(level);
-            DrawMenuButton(name.c_str(), x, y, 90, 70, x - 8);
-            DrawStars(level, x, y, 90, 70);
+            const bool unlocked = IsLevelUnlocked(level);
+            DrawMenuButton(name.c_str(), x, y, 90, 70, CenteredTextX(name.c_str(), x), unlocked);
+            if (unlocked) {
+                DrawStars(level, x, y, 90, 70);
+            }
         }
 
         // make another row for levels 6 and 7
@@ -726,10 +816,13 @@ void CGame::DrawStartScreen() {
             const float x = 300.0f + (level - 6) * 115.0f;
             const float y = 300.0f;
             const std::string name = std::to_string(level);
-            DrawMenuButton(name.c_str(), x, y, 90, 70, x - 8);
-            DrawStars(level, x, y, 90, 70);
+            const bool unlocked = IsLevelUnlocked(level);
+            DrawMenuButton(name.c_str(), x, y, 90, 70, CenteredTextX(name.c_str(), x), unlocked);
+            if (unlocked) {
+                DrawStars(level, x, y, 90, 70);
+            }
         }
-        DrawMenuButton("BACK", 360, 180, 260, 72, 328);
+        DrawMenuButton("BACK", 360, 180, 260, 72, CenteredTextX("BACK", 360.0f));
     }
 }
 
@@ -1022,8 +1115,6 @@ void CGame::DrawVictoryScreen() {
         kVictorySecondaryWidth, kVictorySecondaryHeight, 172);
     DrawMenuButton("LEVEL SELECT", kVictorySelectX, kVictorySecondaryY,
         kVictorySecondaryWidth, kVictorySecondaryHeight, 418);
-    m_pRenderer->DrawScreenText(returnToMenu ? "ENTER: Menu  R: Retry  L: Levels" :
-        "ENTER: Next  R: Retry  L: Levels", Vector2(142, 665), Colors::White);
 }
 
 // Called only from RenderFrame, between BeginFrame and EndFrame.
@@ -1069,18 +1160,15 @@ void CGame::DrawFailureScreen() {
         kVictorySecondaryWidth, kVictorySecondaryHeight, 135.0f);
     DrawMenuButton("LEVEL SELECT", kVictorySelectX, kVictorySecondaryY,
         kVictorySecondaryWidth, kVictorySecondaryHeight, 418.0f);
-    m_pRenderer->DrawScreenText("ENTER: Retry  M: Menu  L: Levels",
-        Vector2(156, 665), Colors::White);
 }
 
 // Render only between BeginFrame and EndFrame, just like the results screens.
 void CGame::DrawLevelTutorial() {
     if (m_levelNumber < 1 || m_levelNumber > kTutorialCount) return;
     const auto& lesson = kTutorials[m_levelNumber - 1];
-    const auto centerText = [this](const char* text, float y, bool accent = false) {
-        // Approximate centering for the existing 24px AverageSans spritefont.
-        const float x = 360.0f - 6.0f * std::char_traits<char>::length(text);
-        m_pRenderer->DrawScreenText(text, Vector2(x, y),
+    const auto centerText = [this](const char* text, float y,
+        bool accent = false, float center = 360.0f) {
+        m_pRenderer->DrawScreenText(text, Vector2(CenteredTextX(text, center), y),
             accent ? Colors::Cyan : Colors::White);
     };
     const auto icon = [this](eSprite sprite, float x, float y, float size,
@@ -1106,14 +1194,16 @@ void CGame::DrawLevelTutorial() {
         icon(eSprite::PrimaryGoal, 310, 238, 56);
         icon(eSprite::OppositeGoal, 410, 238, 56);
         icon(eSprite::OppositeCharaLeft, 500, 238, 74);
-        centerText("RED >             < BLUE", 292);
+        centerText("RED >", 292, false, 220);
+        centerText("< BLUE", 292, false, 500);
         break;
     case 2:
         icon(eSprite::PrimaryCharaRight, 220, 238, 64);
         icon(eSprite::Ice, 310, 238, 70);
         icon(eSprite::Ice, 380, 238, 70);
         icon(eSprite::Wall, 450, 238, 70);
-        centerText("SLIDE                  STOP", 292);
+        centerText("SLIDE", 292, false, 345);
+        centerText("STOP", 292, false, 450);
         break;
     case 3:
         icon(eSprite::Tile, 255, 238, 72, XMFLOAT4(0.65f, 0.65f, 0.65f, 1));
@@ -1128,30 +1218,95 @@ void CGame::DrawLevelTutorial() {
         centerText("PUSH CRATE ONTO ICE", 292);
         break;
     case 5:
-        icon(eSprite::Tile, 175, 238, 65, XMFLOAT4(0.97f, 0.70f, 0.13f, 1));
-        icon(eSprite::Tile, 315, 238, 65, XMFLOAT4(0.15f, 0.85f, 0.24f, 1));
-        icon(eSprite::Crate, 315, 238, 55);
-        icon(eSprite::Tile, 455, 238, 65, XMFLOAT4(0.86f, 0.15f, 0.18f, 1.0f));
-        icon(eSprite::Tile, 545, 238, 65, XMFLOAT4(0.16f, 0.75f, 0.34f, 1.0f));
-        centerText("PLATE     PRESSED      CLOSED DOOR   OPEN DOOR", 292);
+        icon(eSprite::Tile, 105, 238, 65, XMFLOAT4(0.97f, 0.70f, 0.13f, 1));
+        icon(eSprite::Tile, 275, 238, 65, XMFLOAT4(0.15f, 0.85f, 0.24f, 1));
+        icon(eSprite::Crate, 275, 238, 55);
+        icon(eSprite::Tile, 445, 238, 65, XMFLOAT4(0.86f, 0.15f, 0.18f, 1.0f));
+        icon(eSprite::Tile, 615, 238, 65, XMFLOAT4(0.16f, 0.75f, 0.34f, 1.0f));
+        centerText("PLATE", 292, false, 105);
+        centerText("PRESSED", 292, false, 275);
+        centerText("CLOSED", 278, false, 445);
+        centerText("DOOR", 308, false, 445);
+        centerText("OPEN", 278, false, 615);
+        centerText("DOOR", 308, false, 615);
         break;
     case 6:
         icon(eSprite::Portal, 255, 238, 74);
         icon(eSprite::PortalDestination, 465, 238, 74);
-        centerText("ENTRANCE               EXIT", 292);
+        centerText("ENTRANCE", 292, false, 255);
+        centerText("EXIT", 292, false, 465);
         break;
     }
 
-    for (int i = 0; i < 4; ++i)
-        centerText(lesson.lines[i], 345.0f + 39.0f * i);
+    int lineCount = 0;
+    for (const char* line : lesson.lines)
+        if (line) ++lineCount;
+    const float firstLineY = 345.0f + (4 - lineCount) * 19.5f;
+    int lineIndex = 0;
+    for (const char* line : lesson.lines)
+        if (line) centerText(line, firstLineY + 39.0f * lineIndex++);
 
     DrawMenuButton("CONTINUE", kTutorialButtonX, kTutorialButtonY,
-        kTutorialButtonWidth, kTutorialButtonHeight, 288.0f);
-    centerText("ENTER: Continue    ESC: Level Select", 665);
+        kTutorialButtonWidth, kTutorialButtonHeight, CenteredTextX("CONTINUE", kTutorialButtonX));
+}
+
+float CGame::DeathAnimationProgress() const {
+    const float elapsed = std::chrono::duration<float>(
+        std::chrono::steady_clock::now() - m_deathAnimationStart).count();
+    const float t = elapsed / kDeathDurationSeconds;
+    return t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+}
+
+bool CGame::IsDeathAnimating() const {
+    return m_bGameLost && DeathAnimationProgress() < 1.0f;
+}
+
+bool CGame::HasAstronautDied(const GridPosition& position) const {
+    return position.row < 0 || position.col < 0 ||
+        position.row >= m_obstacles.Height() ||
+        position.col >= m_obstacles.Width() || m_obstacles.IsEmpty(position);
+}
+
+// Reuse the existing tile sprite for tiny colored debris; no new assets.
+// Analytic motion makes the burst independent of the frame rate.
+void CGame::DrawDeathParticles(float progress) {
+    const float time = progress * kDeathDurationSeconds;
+    const float fade = 1.0f - progress;
+    const auto burst = [this, time, fade](const GridPosition& pos, bool red) {
+        if (!HasAstronautDied(pos)) return;
+        Vector2 origin = CellCenter(pos.row, pos.col);
+        // If the fatal tile is off the screen, keep the burst at its edge.
+        if (origin.x < 12.0f) origin.x = 12.0f;
+        if (origin.y < 12.0f) origin.y = 12.0f;
+        if (origin.x > SCREEN_WIDTH - 12.0f) origin.x = SCREEN_WIDTH - 12.0f;
+        if (origin.y > SCREEN_HEIGHT - 12.0f) origin.y = SCREEN_HEIGHT - 12.0f;
+        for (int i = 0; i < kDeathParticleCount; ++i) {
+            const float angle = 6.2831853f * i / kDeathParticleCount +
+                0.12f * (i % 3) + (red ? 0.0f : 0.18f);
+            const float speed = 55.0f + 17.0f * ((i * 7) % 9);
+            const float distance = 5.0f + speed * time;
+            const float size = (3.0f + (i % 4)) * (0.35f + 0.65f * fade);
+            const bool spark = i % 5 == 0;
+            LSpriteDesc2D particle{};
+            particle.m_nSpriteIndex = static_cast<UINT>(eSprite::Tile);
+            particle.m_vPos = Vector2(origin.x + std::cos(angle) * distance,
+                origin.y + std::sin(angle) * distance);
+            particle.m_fXScale = size / m_pRenderer->GetWidth(eSprite::Tile);
+            particle.m_fYScale = size / m_pRenderer->GetHeight(eSprite::Tile);
+            particle.m_f4Tint = spark ? XMFLOAT4(1.0f, 0.95f, 0.8f, fade) :
+                (red ? XMFLOAT4(1.0f, 0.18f, 0.13f, fade) :
+                    XMFLOAT4(0.23f, 0.60f, 1.0f, fade));
+            m_pRenderer->Draw(&particle);
+        }
+    };
+    burst(m_obstacles.PrimaryPosition(), true);
+    burst(m_obstacles.OppositePosition(), false);
 }
 
 void CGame::RenderFrame() {
     m_pRenderer->BeginFrame();
+    const float deathProgress = m_bGameLost ? DeathAnimationProgress() : 1.0f;
+    const bool deathAnimating = m_bGameLost && deathProgress < 1.0f;
     if (!m_levelLoaded) {
         m_pRenderer->DrawScreenText("ERROR: Level file not found or invalid", Vector2(35, 360), Colors::White);
         m_pRenderer->DrawScreenText("Check Levels/level01.txt", Vector2(35, 325), Colors::White);
@@ -1159,7 +1314,7 @@ void CGame::RenderFrame() {
     else if (m_bGameWon) {
         DrawVictoryScreen();
     }
-    else if (m_bGameLost) {
+    else if (m_bGameLost && !deathAnimating) {
         DrawFailureScreen();
     }
     else if (!m_bGameStarted) {
@@ -1169,48 +1324,73 @@ void CGame::RenderFrame() {
         DrawLevelTutorial();
     }
     else {
-        DrawGameGrid();
-        DrawCharacter(m_primarySprite, AnimatedCharacterPosition(
-            m_primaryAnimationFrom, m_obstacles.PrimaryPosition()));
-        DrawCharacter(m_oppositeSprite, AnimatedCharacterPosition(
-            m_oppositeAnimationFrom, m_obstacles.OppositePosition()));
-        DrawVisibilityOverlay();
-        DrawRouteOverlay();
-        DrawHintGhosts();
-        std::string hud = "Level " + std::to_string(m_levelNumber) +
-            "  Moves: " + std::to_string(m_obstacles.MoveCount());
-
-        m_pRenderer->DrawScreenText(hud.c_str(), Vector2(38, 666), Colors::White);
-        const int best = m_progress.BestMoves(m_levelNumber, m_levelFingerprint);
-        const std::string stats = "Par: " +
-            (m_levelPar >= 0 ? std::to_string(m_levelPar) : "?") +
-            "  Best: " + (best >= 0 ? std::to_string(best) : "--");
-        m_pRenderer->DrawScreenText(stats.c_str(), Vector2(38, 628), Colors::White);
-        if (m_showControls) {
-            m_pRenderer->DrawScreenText("Z: Undo  R: Reset  H: Hint  M: Menu ", Vector2(38, 75), Colors::White);
-            m_pRenderer->DrawScreenText("V: Fog  P: Route", Vector2(38, 591), Colors::White);
+        if (deathAnimating) {
+            const float decay = 1.0f - deathProgress;
+            m_deathShakeX = kDeathShakePixels * decay * decay *
+                std::cos(deathProgress * 36.0f);
+            m_deathShakeY = kDeathShakePixels * 0.65f * decay * decay *
+                std::sin(deathProgress * 45.0f);
         }
+        DrawGameGrid();
+        if (!deathAnimating || !HasAstronautDied(m_obstacles.PrimaryPosition()))
+            DrawCharacter(m_primarySprite, AnimatedCharacterPosition(
+                m_primaryAnimationFrom, m_obstacles.PrimaryPosition()));
+        if (!deathAnimating || !HasAstronautDied(m_obstacles.OppositePosition()))
+            DrawCharacter(m_oppositeSprite, AnimatedCharacterPosition(
+                m_oppositeAnimationFrom, m_obstacles.OppositePosition()));
+        DrawVisibilityOverlay();
+        if (deathAnimating)
+            DrawDeathParticles(deathProgress);
+        else {
+            DrawRouteOverlay();
+            DrawHintGhosts();
+        }
+        // Shake the board and actors, not the HUD or menu buttons.
+        m_deathShakeX = 0.0f;
+        m_deathShakeY = 0.0f;
+        // The current boards are at most 11 rows tall (y = 140..580).
+        // Keep the HUD outside the board, and align labels and values precisely.
+        const auto centerHud = [this](const std::string& text, float y,
+            bool accent = false, float center = 360.0f) {
+            m_pRenderer->DrawScreenText(text.c_str(),
+                Vector2(CenteredTextX(text.c_str(), center), y),
+                accent ? Colors::Cyan : Colors::White);
+        };
+        const int best = m_progress.BestMoves(m_levelNumber, m_levelFingerprint);
+        const std::string values[] = {
+            std::to_string(m_levelNumber),
+            std::to_string(m_obstacles.MoveCount()),
+            m_levelPar >= 0 ? std::to_string(m_levelPar) : "--",
+            best >= 0 ? std::to_string(best) : "--"
+        };
+        const char* labels[] = { "LEVEL", "MOVES", "PAR", "BEST" };
+        for (int i = 0; i < 4; ++i) {
+            const float x = 90.0f + 180.0f * i;
+            centerHud(labels[i], 12.0f, true, x);
+            centerHud(values[i], 47.0f, false, x);
+        }
+
         const int total = m_exploration.TotalCount();
         const int exploredPercent = total > 0
             ? (100 * m_exploration.ExploredCount()) / total : 0;
         const std::string visionHud = m_visibilityEnabled
-            ? "FLASHLIGHT ON  Scouted: " +
-                std::to_string(m_exploration.ExploredCount()) + "/" +
-                std::to_string(total) + " (" +
-                std::to_string(exploredPercent) + "%)"
-            : "FLASHLIGHT OFF  (V to enable)";
-        m_pRenderer->DrawScreenText(visionHud.c_str(), Vector2(38, 25), Colors::Cyan);
+            ? "Fog on  |  Scouted: " + std::to_string(exploredPercent) + "%"
+            : "Fog off";
+        centerHud(visionHud, 88.0f);
+
+        // Hint and route messages get their own rows instead of covering tiles.
+        std::string hint = m_hintText;
         if (m_previewDirection != '\0') {
             const auto ghost = MovePreview::Simulate(m_obstacles, m_previewDirection);
-            const char* message = ghost.wouldLose
-                ? "GHOST WARNING: this move would lose"
-                : "GHOST: translucent astronauts show the next hint move";
-            m_pRenderer->DrawScreenText(message, Vector2(38, 515), Colors::White);
+            if (ghost.wouldLose)
+                hint = "Warning: the ghost move would lose";
         }
-        if (!m_hintText.empty())
-            m_pRenderer->DrawScreenText(m_hintText.c_str(), Vector2(38, 554), Colors::White);
         if (!m_routeStatus.empty())
-            m_pRenderer->DrawScreenText(m_routeStatus.c_str(), Vector2(38, 443), Colors::Cyan);
+            centerHud(m_routeStatus, 589.0f, true);
+        if (!hint.empty())
+            centerHud(hint, 625.0f);
+        if (m_showControls)
+            centerHud("Z Undo  R Reset  H Hint  P Route  V Fog  M Menu", 671.0f);
     }
     m_pRenderer->EndFrame();
 }
@@ -1242,6 +1422,7 @@ void CGame::GameWon() {
         m_levelNumber, m_levelFingerprint, m_obstacles.MoveCount());
     m_scoreSaveFailed = m_levelFingerprint == 0 ||
         !m_progress.Save("OppositeEnds_scores.txt");
+    RefreshLevelUnlocks();
 
 	// Update the global star count if the player earned more stars than before.
     if (m_winStars > g_numStarsPerLevel.at(m_levelNumber - 1)) {
@@ -1254,6 +1435,7 @@ bool CGame::isGameLost() const { return m_obstacles.IsLost(); }
 void CGame::GameLost() {
     m_audio.Play(AudioEffect::Death);
     ClearRoutePreview();
+    m_deathAnimationStart = std::chrono::steady_clock::now();
     m_bGameLost = true;
     m_bGameWon = false;
 }
