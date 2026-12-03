@@ -28,6 +28,18 @@ namespace {
     constexpr float kTutorialButtonWidth = 342.0f;
     constexpr float kTutorialButtonHeight = 72.0f;
     constexpr int kTutorialCount = 6;
+    constexpr int kCampaignLevelCount = 15;
+    constexpr int kLevelSelectColumns = 5;
+    constexpr float kLevelSelectWidth = 90.0f;
+    constexpr float kLevelSelectHeight = 60.0f;
+    constexpr float kLevelSelectBackY = 90.0f;
+
+    // Use the same positions for rendering and mouse hit testing.
+    Vector2 LevelSelectPosition(int level) {
+        const int index = level - 1;
+        return Vector2(130.0f + (index % kLevelSelectColumns) * 115.0f,
+            462.0f - (index / kLevelSelectColumns) * 120.0f);
+    }
     constexpr float kDeathDurationSeconds = 0.65f;
     constexpr float kDeathShakePixels = 7.0f;
     constexpr int kDeathParticleCount = 24;
@@ -129,7 +141,7 @@ namespace {
     };
 }
 
-std::vector<int> g_numStarsPerLevel = { 0, 0, 0, 0, 0, 0, 0 }; // size must be the same as # levels
+std::vector<int> g_numStarsPerLevel(kCampaignLevelCount, 0);
 
 void CGame::ClearRoutePreview() {
     m_routeSteps.clear();
@@ -259,14 +271,7 @@ bool CGame::LoadLevel(int number) {
             m_scoreSaveFailed = false;
             m_exploration.Reset(m_obstacles);
 
-            const PuzzleSolver::Result solution = PuzzleSolver::Solve(m_obstacles);
-
-            if (solution.status == PuzzleSolver::Status::Solved) {
-                m_minimumMoves = static_cast<int>(solution.moves.size());
-            }
-            else {
-                m_minimumMoves = -1;
-            }
+            m_minimumMoves = m_levelPar;
 
             return true;
         }
@@ -374,7 +379,7 @@ void CGame::KeyboardHandler() {
             m_levelError.clear();
             m_menuPage = select ? MenuPage::LevelSelect : MenuPage::Main;
         }
-        else if (next) {
+        else if (next && IsLevelUnlocked(m_levelNumber + 1)) {
             m_audio.Play(AudioEffect::Click);
             if (!LoadLevel(m_levelNumber + 1))
                 m_allLevelsComplete = m_levelError.find("Cannot open ") == 0;
@@ -467,21 +472,9 @@ void CGame::KeyboardHandler() {
                 m_menuPage = MenuPage::Main;
         }
         else if (m_menuPage == MenuPage::LevelSelect && click) {
-            for (int level = 1; level <= 7; ++level) {
-                
-                float x, y;
-
-                if (level <= 5) {
-                    x = 120.0f + (level - 1) * 115.0f;
-                    y = 420.0f;
-                }
-                // make another row for levels 6 and 7
-                else {
-                    x = 300.0f + (level - 6) * 115.0f;
-                    y = 300.0f;
-                }
-
-                if (MouseOverRect(x, y, 90, 70)) {
+            for (int level = 1; level <= kCampaignLevelCount; ++level) {
+                const Vector2 pos = LevelSelectPosition(level);
+                if (MouseOverRect(pos.x, pos.y, kLevelSelectWidth, kLevelSelectHeight)) {
                     if (IsLevelUnlocked(level)) {
                         m_audio.Play(AudioEffect::Click);
                         LoadLevel(level);
@@ -489,7 +482,7 @@ void CGame::KeyboardHandler() {
                     break;
                 }
             }
-            if (!m_bGameStarted && MouseOverRect(360, 180, 260, 72)) {
+            if (!m_bGameStarted && MouseOverRect(360, kLevelSelectBackY, 260, 62)) {
                 m_audio.Play(AudioEffect::Click);
                 m_menuPage = MenuPage::Main;
             }
@@ -853,36 +846,23 @@ void CGame::DrawStartScreen() {
         DrawSettingsScreen();
     }
     else if (m_menuPage == MenuPage::LevelSelect) {
-        m_pRenderer->DrawScreenText("SELECT LEVEL", Vector2(CenteredTextX("SELECT LEVEL", 360.0f), 110), Colors::Cyan);
+        m_pRenderer->DrawScreenText("SELECT LEVEL", Vector2(CenteredTextX("SELECT LEVEL", 360.0f), 70), Colors::Cyan);
         if (ENFORCE_LEVEL_UNLOCKS) {
             const char* message = "Complete a level to unlock the next.";
             m_pRenderer->DrawScreenText(message,
-                Vector2(CenteredTextX(message, 360.0f), 195), Colors::White);
+                Vector2(CenteredTextX(message, 360.0f), 135), Colors::White);
         }
 
-        for (int level = 1; level <= 5; ++level) {
-            const float x = 120.0f + (level - 1) * 115.0f;
-            const float y = 420.0f;
+        for (int level = 1; level <= kCampaignLevelCount; ++level) {
+            const Vector2 pos = LevelSelectPosition(level);
             const std::string name = std::to_string(level);
             const bool unlocked = IsLevelUnlocked(level);
-            DrawMenuButton(name.c_str(), x, y, 90, 70, CenteredTextX(name.c_str(), x), unlocked);
-            if (unlocked) {
-                DrawStars(level, x, y, 90, 70);
-            }
+            DrawMenuButton(name.c_str(), pos.x, pos.y, kLevelSelectWidth,
+                kLevelSelectHeight, CenteredTextX(name.c_str(), pos.x), unlocked);
+            if (unlocked)
+                DrawStars(level, pos.x, pos.y, kLevelSelectWidth, kLevelSelectHeight);
         }
-
-        // make another row for levels 6 and 7
-        for (int level = 6; level <= 7; ++level) {
-            const float x = 300.0f + (level - 6) * 115.0f;
-            const float y = 300.0f;
-            const std::string name = std::to_string(level);
-            const bool unlocked = IsLevelUnlocked(level);
-            DrawMenuButton(name.c_str(), x, y, 90, 70, CenteredTextX(name.c_str(), x), unlocked);
-            if (unlocked) {
-                DrawStars(level, x, y, 90, 70);
-            }
-        }
-        DrawMenuButton("BACK", 360, 180, 260, 72, CenteredTextX("BACK", 360.0f));
+        DrawMenuButton("BACK", 360, kLevelSelectBackY, 260, 62, CenteredTextX("BACK", 360.0f));
     }
 }
 

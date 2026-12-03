@@ -11,7 +11,7 @@ VALIDATOR="${TMPDIR:-/tmp}/opposite_ends_validate_levels"
 "$CXX" -std=c++14 -O2 -Wall -Wextra -pedantic \
     tools/ValidateLevels.cpp OppositeEnds/ObstacleSystem.cpp \
     OppositeEnds/PuzzleSolver.cpp -o "$VALIDATOR"
-"$VALIDATOR" Levels/level01.txt Levels/level02.txt Levels/level05.txt
+"$VALIDATOR" Levels/level*.txt
 
 # Persistent move records and deterministic ratings (no Windows dependencies).
 SCORES="${TMPDIR:-/tmp}/opposite_ends_progress_tests"
@@ -23,7 +23,7 @@ RATINGS="${TMPDIR:-/tmp}/opposite_ends_analyze_ratings"
 "$CXX" -std=c++14 -O2 -Wall -Wextra -pedantic \
     tools/AnalyzeRatings.cpp OppositeEnds/ObstacleSystem.cpp \
     OppositeEnds/PuzzleSolver.cpp OppositeEnds/LevelProgress.cpp -o "$RATINGS"
-"$RATINGS" Levels/level01.txt Levels/level02.txt Levels/level05.txt
+"$RATINGS" Levels/level*.txt
 
 # Dual-astronaut line-of-sight and exploration memory (portable C++14).
 VISION="${TMPDIR:-/tmp}/opposite_ends_visibility_tests"
@@ -47,3 +47,11 @@ ROUTE="${TMPDIR:-/tmp}/opposite_ends_route_tests"
     OppositeEnds/MovePreview.cpp OppositeEnds/ObstacleSystem.cpp \
     OppositeEnds/PuzzleSolver.cpp -o "$ROUTE"
 "$ROUTE"
+
+# Full campaign regression: exact hint/route behavior and shortest solutions.
+CAMPAIGN="${TMPDIR:-/tmp}/opposite_ends_campaign_tests"
+"$CXX" -std=c++14 -O2 -Wall -Wextra -pedantic \
+    tests/CampaignTests.cpp OppositeEnds/RoutePreview.cpp \
+    OppositeEnds/MovePreview.cpp OppositeEnds/ObstacleSystem.cpp \
+    OppositeEnds/PuzzleSolver.cpp -o "$CAMPAIGN"
+"$CAMPAIGN"
