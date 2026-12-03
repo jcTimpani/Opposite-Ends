@@ -174,6 +174,7 @@ private:
 
     void RenderFrame();
 
+    void DrawStarfield(bool showGradient);
     void DrawGameGrid();
     void DrawVisibilityOverlay();
     void DrawHintGhosts();

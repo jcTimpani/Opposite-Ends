@@ -1049,15 +1049,65 @@ void CGame::DrawSharedGoal(const GridPosition& position) {
     m_pRenderer->Draw(&goal);
 }
 
+// Draw before all gameplay sprites and text, inside the active sprite batch.
+void CGame::DrawStarfield(bool showGradient) {
+    // Preserve the original gameplay gradient and the dark menu backgrounds.
+    if (showGradient) {
+        LSpriteDesc2D background{};
+        background.m_nSpriteIndex = static_cast<UINT>(eSprite::Background);
+        background.m_vPos = Vector2(SCREEN_WIDTH / 2.0f, SCREEN_HEIGHT / 2.0f);
+        background.m_f4Tint = XMFLOAT4(1, 1, 1, 1);
+        m_pRenderer->Draw(&background);
+    }
+
+    // Fixed seeds keep the same stars between screens. Time-based movement
+    // does not depend on FPS, puzzle moves, or the pause state.
+    static const auto start = std::chrono::steady_clock::now();
+    const double elapsed = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - start).count();
+    constexpr int starCount = 112;
+    const auto random01 = [](std::uint32_t seed) {
+        seed ^= seed >> 16;
+        seed *= 0x7feb352du;
+        seed ^= seed >> 15;
+        seed *= 0x846ca68bu;
+        seed ^= seed >> 16;
+        return static_cast<float>(seed & 0xffffu) / 65536.0f;
+    };
+    const float width = static_cast<float>(m_pRenderer->GetWidth(eSprite::Tile));
+    const float height = static_cast<float>(m_pRenderer->GetHeight(eSprite::Tile));
+    if (width <= 0.0f || height <= 0.0f) return;
+    for (int i = 0; i < starCount; ++i) {
+        const auto seed = static_cast<std::uint32_t>(i + 1) * 17u;
+        const int layer = i % 3;
+        // Three depth layers: distant stars move slowly and stay dim.
+        const float size = 1.2f + 0.7f * layer + 0.6f * random01(seed + 3u);
+        const double speed = 2.5 + 3.0 * layer;
+        const float x = static_cast<float>(std::fmod(
+            random01(seed + 1u) * SCREEN_WIDTH + elapsed * speed,
+            static_cast<double>(SCREEN_WIDTH)));
+        const float y = static_cast<float>(std::fmod(
+            random01(seed + 2u) * SCREEN_HEIGHT + elapsed * speed * 0.24,
+            static_cast<double>(SCREEN_HEIGHT)));
+        const float twinkle = 0.78f + 0.22f * static_cast<float>(std::sin(
+            elapsed * (0.65 + random01(seed + 4u)) + 6.2831853 * random01(seed + 5u)));
+        const float alpha = (0.22f + 0.13f * layer) * twinkle;
+        const bool warm = i % 11 == 0;
+        LSpriteDesc2D star{};
+        star.m_nSpriteIndex = static_cast<UINT>(eSprite::Tile);
+        star.m_vPos = Vector2(x, y);
+        star.m_fXScale = size / width;
+        star.m_fYScale = size / height;
+        star.m_f4Tint = warm ? XMFLOAT4(1.0f, 0.88f, 0.7f, alpha) :
+            XMFLOAT4(0.88f, 0.95f, 1.0f, alpha);
+        m_pRenderer->Draw(&star);
+    }
+}
+
 void CGame::DrawGameGrid() {
     const XMFLOAT4 gray(0.35f, 0.35f, 0.35f, 1.0f);
     const XMFLOAT4 lightGray(0.65f, 0.65f, 0.65f, 1.0f);
     const XMFLOAT4 white(1, 1, 1, 1);
-
-    LSpriteDesc2D background;
-    background.m_nSpriteIndex = static_cast<UINT>(eSprite::Background);
-    background.m_vPos = Vector2(SCREEN_WIDTH / 2.0f, SCREEN_HEIGHT / 2.0f);
-    m_pRenderer->Draw(&background);
 
     for (int row = 0; row < m_obstacles.Height(); ++row) {
         for (int col = 0; col < m_obstacles.Width(); ++col) {
@@ -1441,6 +1491,10 @@ void CGame::RenderFrame() {
     m_pRenderer->BeginFrame();
     const float deathProgress = m_bGameLost ? DeathAnimationProgress() : 1.0f;
     const bool deathAnimating = m_bGameLost && deathProgress < 1.0f;
+    const bool showGradient = m_levelLoaded && m_bGameStarted && !m_bGameWon &&
+        (!m_bGameLost || deathAnimating) && !m_showLevelTutorial &&
+        m_pausePage == PausePage::None;
+    DrawStarfield(showGradient);
     if (!m_levelLoaded) {
         m_pRenderer->DrawScreenText("ERROR: Level file not found or invalid", Vector2(35, 360), Colors::White);
         m_pRenderer->DrawScreenText("Check Levels/level01.txt", Vector2(35, 325), Colors::White);
