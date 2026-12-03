@@ -32,6 +32,20 @@ namespace {
     constexpr float kDeathShakePixels = 7.0f;
     constexpr int kDeathParticleCount = 24;
 
+    // Pause buttons use bottom-up logical coordinates, shared with hit tests.
+    constexpr float kPauseX = 360.0f;
+    constexpr float kPauseWidth = 342.0f;
+    constexpr float kPauseHeight = 66.0f;
+    constexpr float kPauseResumeY = 505.0f;
+    constexpr float kPauseRestartY = 415.0f;
+    constexpr float kPauseSettingsY = 325.0f;
+    constexpr float kPauseLevelsY = 235.0f;
+    constexpr float kPauseMenuY = 145.0f;
+    constexpr float kKeysX = 640.0f;
+    constexpr float kKeysY = 555.0f;
+    constexpr float kKeysWidth = 140.0f;
+    constexpr float kKeysHeight = 42.0f;
+
     // Glyph metrics extracted from Media/fonts/AverageSans_24.spritefont.
     // Measure visible glyph bounds instead of assuming a fixed character width.
     struct GlyphMetrics { int width, xOffset, xAdvance; };
@@ -218,6 +232,8 @@ bool CGame::LoadLevel(int number) {
     for (const std::string& prefix : prefixes) {
         if (m_obstacles.LoadFromFile(prefix + name.str(), &error)) {
             m_moveAnimationDuration = std::chrono::milliseconds(0);
+            m_pausePage = PausePage::None;
+            m_showControls = false;
             m_levelNumber = number;
             m_showLevelTutorial = number >= 1 && number <= kTutorialCount &&
                 !m_tutorialSeen[number - 1];
@@ -310,20 +326,13 @@ void CGame::KeyboardHandler() {
                 m_tutorialSeen[m_levelNumber - 1] = true;
             m_showLevelTutorial = false;
         }
-        else if (m_pKeyboard->TriggerDown(VK_ESCAPE) ||
-            m_pKeyboard->TriggerDown('M')) {
+        else if (m_pKeyboard->TriggerDown(VK_ESCAPE)) {
             m_audio.Play(AudioEffect::Click);
             m_showLevelTutorial = false;
             m_bGameStarted = false;
             m_menuPage = MenuPage::LevelSelect;
         }
         return;
-    }
-
-    // Visual-only accessibility toggle; does not affect stars or move count.
-    if (m_bGameStarted && m_pKeyboard->TriggerDown('V')) {
-        m_visibilityEnabled = !m_visibilityEnabled;
-        m_audio.Play(AudioEffect::Click);
     }
 
     if (m_bGameWon) {
@@ -355,7 +364,7 @@ void CGame::KeyboardHandler() {
             m_primarySprite = eSprite::PrimaryCharaDown;
             m_oppositeSprite = eSprite::OppositeCharaDown;
         }
-        else if (select || m_pKeyboard->TriggerDown('M') ||
+        else if (select ||
             (next && (finalLevel || m_allLevelsComplete))) {
             m_audio.Play(AudioEffect::Click);
             m_bGameWon = false;
@@ -379,9 +388,8 @@ void CGame::KeyboardHandler() {
             m_pKeyboard->TriggerDown(VK_RETURN) ||
             (click && MouseOverRect(kVictoryNextX, kVictoryNextY,
                 kVictoryNextWidth, kVictoryNextHeight));
-        const bool menu = m_pKeyboard->TriggerDown('M') ||
-            (click && MouseOverRect(kVictoryRetryX, kVictorySecondaryY,
-                kVictorySecondaryWidth, kVictorySecondaryHeight));
+        const bool menu = click && MouseOverRect(kVictoryRetryX, kVictorySecondaryY,
+                kVictorySecondaryWidth, kVictorySecondaryHeight);
         const bool select = m_pKeyboard->TriggerDown('L') ||
             (click && MouseOverRect(kVictorySelectX, kVictorySecondaryY,
                 kVictorySecondaryWidth, kVictorySecondaryHeight));
@@ -455,22 +463,8 @@ void CGame::KeyboardHandler() {
             }
         }
         else if (m_menuPage == MenuPage::Settings) {
-            if (click && MouseOverRect(360, 405, 342, 70)) {
-                m_audio.Play(AudioEffect::Click);
-                m_showControls = !m_showControls;
-            }
-            else if (click && MouseOverRect(360, 315, 342, 70)) {
-                m_audio.SetMusicEnabled(!m_audio.MusicEnabled());
-                m_audio.Play(AudioEffect::Click);
-            }
-            else if (click && MouseOverRect(360, 225, 342, 70)) {
-                m_audio.SetEffectsEnabled(!m_audio.EffectsEnabled());
-                m_audio.Play(AudioEffect::Click);
-            }
-            else if (click && MouseOverRect(360, 115, 260, 70)) {
-                m_audio.Play(AudioEffect::Click);
+            if (HandleSettingsInput(click))
                 m_menuPage = MenuPage::Main;
-            }
         }
         else if (m_menuPage == MenuPage::LevelSelect && click) {
             for (int level = 1; level <= 7; ++level) {
@@ -503,9 +497,28 @@ void CGame::KeyboardHandler() {
         return;
     }
 
+    // Pause is modal: no move, reset, hint, or route input leaks through.
+    if (m_pausePage != PausePage::None) {
+        HandlePauseInput();
+        return;
+    }
+    if (!IsGameWon() && !isGameLost() && m_pKeyboard->TriggerDown(VK_ESCAPE)) {
+        m_audio.Play(AudioEffect::Click);
+        m_pausePage = PausePage::Main;
+        return;
+    }
+
     // The board is already at its destination; wait for the sprites to catch up.
     // Also protect the terminal board state on the frame the animation ends.
     if (IsMoveAnimating() || IsGameWon() || isGameLost()) return;
+
+    if (m_pKeyboard->TriggerDown(VK_TAB) ||
+        (m_pKeyboard->TriggerDown(VK_LBUTTON) &&
+            MouseOverRect(kKeysX, kKeysY, kKeysWidth, kKeysHeight))) {
+        m_audio.Play(AudioEffect::Click);
+        m_showControls = !m_showControls;
+        return;
+    }
 
     if (m_pKeyboard->TriggerDown('R')) {
         m_audio.Play(AudioEffect::Reset);
@@ -583,17 +596,6 @@ void CGame::KeyboardHandler() {
         return;
     }
 
-    // back to menu
-    if (m_pKeyboard->TriggerDown('M')) {
-        m_audio.Play(AudioEffect::Click);
-        m_bGameStarted = false;
-        m_bGameLost = false;
-        m_bGameWon = false;
-        m_allLevelsComplete = false;
-        m_menuPage = MenuPage::Main;
-        return;
-    }
-
     if (m_pKeyboard->TriggerDown('W') || m_pKeyboard->TriggerDown(VK_UP)) {
         TryMove(-1, 0);
         m_primarySprite = eSprite::PrimaryCharaUp;
@@ -613,6 +615,72 @@ void CGame::KeyboardHandler() {
         TryMove(0, 1);
         m_primarySprite = eSprite::PrimaryCharaRight;
         m_oppositeSprite = eSprite::OppositeCharaLeft;
+    }
+}
+
+// Shared settings controls: returns true only when the user requests Back.
+bool CGame::HandleSettingsInput(bool click) {
+    if (m_pKeyboard->TriggerDown(VK_ESCAPE) ||
+        (click && MouseOverRect(360, 115, 260, 70))) {
+        m_audio.Play(AudioEffect::Click);
+        return true;
+    }
+    if (click && MouseOverRect(360, 405, 342, 70)) {
+        m_visibilityEnabled = !m_visibilityEnabled;
+        m_audio.Play(AudioEffect::Click);
+    }
+    else if (click && MouseOverRect(360, 315, 342, 70)) {
+        m_audio.SetMusicEnabled(!m_audio.MusicEnabled());
+        m_audio.Play(AudioEffect::Click);
+    }
+    else if (click && MouseOverRect(360, 225, 342, 70)) {
+        m_audio.SetEffectsEnabled(!m_audio.EffectsEnabled());
+        m_audio.Play(AudioEffect::Click);
+    }
+    return false;
+}
+
+void CGame::HandlePauseInput() {
+    const bool click = m_pKeyboard->TriggerDown(VK_LBUTTON);
+    if (m_pausePage == PausePage::Settings) {
+        if (HandleSettingsInput(click)) m_pausePage = PausePage::Main;
+        return;
+    }
+    const auto hit = [this, click](float y) {
+        return click && MouseOverRect(kPauseX, y, kPauseWidth, kPauseHeight);
+    };
+    if (m_pKeyboard->TriggerDown(VK_ESCAPE) || hit(kPauseResumeY)) {
+        m_audio.Play(AudioEffect::Click);
+        m_pausePage = PausePage::None;
+    }
+    else if (hit(kPauseRestartY)) {
+        m_audio.Play(AudioEffect::Reset);
+        m_obstacles.Reset();
+        m_exploration.Reset(m_obstacles);
+        m_facingHistory.clear();
+        m_hintText.clear();
+        m_previewDirection = '\0';
+        ClearRoutePreview();
+        m_primarySprite = eSprite::PrimaryCharaDown;
+        m_oppositeSprite = eSprite::OppositeCharaDown;
+        m_moveAnimationDuration = std::chrono::milliseconds(0);
+        m_pausePage = PausePage::None;
+    }
+    else if (hit(kPauseSettingsY)) {
+        m_audio.Play(AudioEffect::Click);
+        m_pausePage = PausePage::Settings;
+    }
+    else if (hit(kPauseLevelsY) || hit(kPauseMenuY)) {
+        m_audio.Play(AudioEffect::Click);
+        m_menuPage = hit(kPauseLevelsY) ? MenuPage::LevelSelect : MenuPage::Main;
+        m_pausePage = PausePage::None;
+        m_bGameStarted = false;
+        m_bGameWon = false;
+        m_bGameLost = false;
+        m_allLevelsComplete = false;
+        m_showLevelTutorial = false;
+        m_moveAnimationDuration = std::chrono::milliseconds(0);
+        m_levelError.clear();
     }
 }
 
@@ -777,20 +845,12 @@ void CGame::DrawStartScreen() {
         m_pRenderer->DrawScreenText("Blue moves in the opposite direction", Vector2(80, 245), Colors::White);
         m_pRenderer->DrawScreenText("Guide both astronauts to their goals", Vector2(80, 295), Colors::White);
         m_pRenderer->DrawScreenText("Push crates onto pressure plates", Vector2(80, 345), Colors::White);
-        m_pRenderer->DrawScreenText("Z: Undo  R: Reset  H: Hint  M: Menu ", Vector2(80, 445), Colors::White);
-        m_pRenderer->DrawScreenText("V: Fog  P: Route", Vector2(80, 395), Colors::White);
+        m_pRenderer->DrawScreenText("Z: Undo  R: Reset  H: Hint", Vector2(80, 395), Colors::White);
+        m_pRenderer->DrawScreenText("P: Route  Esc: Pause  Tab: Keys", Vector2(80, 445), Colors::White);
         DrawMenuButton("BACK", 360, 115, 260, 72, 328);
     }
     else if (m_menuPage == MenuPage::Settings) {
-        m_pRenderer->DrawScreenText("SETTINGS", Vector2(290, 110), Colors::Cyan);
-        m_pRenderer->DrawScreenText("GAMEPLAY OPTIONS", Vector2(242, 230), Colors::White);
-        DrawMenuButton(m_showControls ? "CONTROLS: ON" : "CONTROLS: OFF",
-            360, 405, 342, 70, 270);
-        DrawMenuButton(m_audio.MusicEnabled() ? "MUSIC: ON" : "MUSIC: OFF",
-            360, 315, 342, 70, 290);
-        DrawMenuButton(m_audio.EffectsEnabled() ? "SFX: ON" : "SFX: OFF",
-            360, 225, 342, 70, 307);
-        DrawMenuButton("BACK", 360, 115, 260, 70, 328);
+        DrawSettingsScreen();
     }
     else if (m_menuPage == MenuPage::LevelSelect) {
         m_pRenderer->DrawScreenText("SELECT LEVEL", Vector2(CenteredTextX("SELECT LEVEL", 360.0f), 110), Colors::Cyan);
@@ -823,6 +883,80 @@ void CGame::DrawStartScreen() {
             }
         }
         DrawMenuButton("BACK", 360, 180, 260, 72, CenteredTextX("BACK", 360.0f));
+    }
+}
+
+// All UI drawing happens inside RenderFrame's BeginFrame/EndFrame pair.
+void CGame::DrawSettingsScreen() {
+    const auto text = [this](const char* label, float y, bool accent) {
+        m_pRenderer->DrawScreenText(label, Vector2(CenteredTextX(label, 360), y),
+            accent ? Colors::Cyan : Colors::White);
+    };
+    const auto button = [this](const char* label, float y, float width) {
+        DrawMenuButton(label, 360, y, width, 70, CenteredTextX(label, 360));
+    };
+    text("SETTINGS", 110, true);
+    text("GAMEPLAY AND AUDIO", 230, false);
+    button(m_visibilityEnabled ? "FOG: ON" : "FOG: OFF", 405, 342);
+    button(m_audio.MusicEnabled() ? "MUSIC: ON" : "MUSIC: OFF", 315, 342);
+    button(m_audio.EffectsEnabled() ? "SFX: ON" : "SFX: OFF", 225, 342);
+    button("BACK", 115, 260);
+}
+
+void CGame::DrawPauseScreen() {
+    if (m_pausePage == PausePage::Settings) {
+        DrawSettingsScreen();
+        return;
+    }
+    const std::string level = "LEVEL " + std::to_string(m_levelNumber);
+    m_pRenderer->DrawScreenText(level.c_str(),
+        Vector2(CenteredTextX(level.c_str(), 360), 65), Colors::White);
+    m_pRenderer->DrawScreenText("PAUSED",
+        Vector2(CenteredTextX("PAUSED", 360), 120), Colors::Cyan);
+    const auto button = [this](const char* label, float y) {
+        DrawMenuButton(label, kPauseX, y, kPauseWidth, kPauseHeight,
+            CenteredTextX(label, kPauseX));
+    };
+    button("RESUME", kPauseResumeY);
+    button("RESTART LEVEL", kPauseRestartY);
+    button("SETTINGS", kPauseSettingsY);
+    button("LEVEL SELECT", kPauseLevelsY);
+    button("MAIN MENU", kPauseMenuY);
+}
+
+void CGame::DrawShortcutsPanel() {
+    const char* toggle = m_showControls ? "KEYS -" : "KEYS +";
+    // Center the visible glyphs vertically as well as horizontally.
+    const eSprite toggleSprite = MouseOverRect(kKeysX, kKeysY, kKeysWidth, kKeysHeight)
+        ? eSprite::MenuButtonHover : eSprite::MenuButton;
+    LSpriteDesc2D toggleButton{};
+    toggleButton.m_nSpriteIndex = static_cast<UINT>(toggleSprite);
+    toggleButton.m_vPos = Vector2(kKeysX, kKeysY);
+    toggleButton.m_fXScale = kKeysWidth / m_pRenderer->GetWidth(toggleSprite);
+    toggleButton.m_fYScale = kKeysHeight / m_pRenderer->GetHeight(toggleSprite);
+    toggleButton.m_f4Tint = XMFLOAT4(1, 1, 1, 1);
+    m_pRenderer->Draw(&toggleButton);
+    m_pRenderer->DrawScreenText(toggle,
+        Vector2(CenteredTextX(toggle, kKeysX), SCREEN_HEIGHT - kKeysY - 21.0f),
+        Colors::White);
+    if (!m_showControls) return;
+
+    // All shipped levels are at most 10 columns wide, leaving room at right.
+    // Reuse the existing menu texture instead of adding an asset dependency.
+    LSpriteDesc2D panel{};
+    panel.m_nSpriteIndex = static_cast<UINT>(eSprite::MenuButton);
+    panel.m_vPos = Vector2(kKeysX, 370.0f);
+    panel.m_fXScale = kKeysWidth / m_pRenderer->GetWidth(eSprite::MenuButton);
+    panel.m_fYScale = 280.0f / m_pRenderer->GetHeight(eSprite::MenuButton);
+    panel.m_f4Tint = XMFLOAT4(0.82f, 0.82f, 0.82f, 1.0f);
+    m_pRenderer->Draw(&panel);
+    const char* rows[] = { "WASD", "Z  Undo", "R  Reset",
+        "H  Hint", "P  Route", "Esc Pause" };
+    const float ys[] = { 229, 269, 309, 349, 389, 429 };
+    for (int i = 0; i < 6; ++i) {
+        m_pRenderer->DrawScreenText(rows[i],
+            Vector2(CenteredTextX(rows[i], kKeysX), ys[i]),
+            i == 0 ? Colors::Cyan : Colors::White);
     }
 }
 
@@ -1323,6 +1457,9 @@ void CGame::RenderFrame() {
     else if (m_showLevelTutorial) {
         DrawLevelTutorial();
     }
+    else if (m_pausePage != PausePage::None) {
+        DrawPauseScreen();
+    }
     else {
         if (deathAnimating) {
             const float decay = 1.0f - deathProgress;
@@ -1389,18 +1526,18 @@ void CGame::RenderFrame() {
             centerHud(m_routeStatus, 589.0f, true);
         if (!hint.empty())
             centerHud(hint, 625.0f);
-        if (m_showControls)
-            centerHud("Z Undo  R Reset  H Hint  P Route  V Fog  M Menu", 671.0f);
+        if (!deathAnimating)
+            DrawShortcutsPanel();
     }
     m_pRenderer->EndFrame();
 }
 
 void CGame::ProcessFrame() {
     KeyboardHandler();
-    if (m_bGameStarted && !m_showLevelTutorial && !IsMoveAnimating() && !m_bGameWon && IsGameWon()) {
+    if (m_bGameStarted && m_pausePage == PausePage::None && !m_showLevelTutorial && !IsMoveAnimating() && !m_bGameWon && IsGameWon()) {
         GameWon();
     }
-    else if (m_bGameStarted && !m_showLevelTutorial && !IsMoveAnimating() && !m_bGameLost && isGameLost()) {
+    else if (m_bGameStarted && m_pausePage == PausePage::None && !m_showLevelTutorial && !IsMoveAnimating() && !m_bGameLost && isGameLost()) {
         GameLost();
     }
     m_audio.SetMusic((!m_bGameStarted || m_showLevelTutorial) ? AudioMusic::Menu :

@@ -84,8 +84,15 @@ private:
 
     MenuPage m_menuPage = MenuPage::Main;
 
-    bool m_showControls = true;
-    bool m_visibilityEnabled = true; // V toggles flashlight fog without changing puzzle rules.
+    enum class PausePage { None, Main, Settings };
+    PausePage m_pausePage = PausePage::None;
+    bool m_showControls = false; // The shortcuts panel starts collapsed.
+    bool m_visibilityEnabled = true; // Changed from the settings page.
+    void HandlePauseInput();
+    bool HandleSettingsInput(bool click);
+    void DrawPauseScreen();
+    void DrawSettingsScreen();
+    void DrawShortcutsPanel();
     ExplorationMap m_exploration;
     char m_previewDirection = '\0'; // Solver's first move, never played automatically.
     std::vector<RoutePreview::Step> m_routeSteps; // Four-step read-only ghost trail.
