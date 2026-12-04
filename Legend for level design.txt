@@ -11,3 +11,6 @@
 | `k` | Pushable crate |
 | '-' | Empty space |
 | 'i' | Ice tile |
+| 's' | Shared goal |
+
+Portals will be made with any lowercase letter not tied to another tile. Its destination will be its uppercase

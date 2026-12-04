@@ -34,6 +34,24 @@ namespace {
     constexpr float kLevelSelectHeight = 60.0f;
     constexpr float kLevelSelectBackY = 90.0f;
 
+    // Settings menu geometry shared by rendering and mouse hit testing.
+    constexpr float kSettingsButtonX = 360.0f;
+    constexpr float kSettingsButtonWidth = 342.0f;
+    constexpr float kSettingsButtonHeight = 76.0f;
+    constexpr float kSettingsRebindY = 315.0f;
+    constexpr float kSettingsDeleteSaveY = 225.0f;
+    constexpr float kSettingsFogY = 570.0f;
+    constexpr float kSettingsMusicY = 480.0f;
+    constexpr float kSettingsEffectsY = 400.0f;
+    constexpr float kSettingsBackY = 115.0f;
+    constexpr float kSettingsBackWidth = 260.0f;
+    constexpr float kSettingsBackHeight = 70.0f;
+
+    // Rebinding menu back-button geometry.
+    constexpr float kRebindingBackY = 125.0f;
+    constexpr float kRebindingBackWidth = 260.0f;
+    constexpr float kRebindingBackHeight = 72.0f;
+
     // Use the same positions for rendering and mouse hit testing.
     Vector2 LevelSelectPosition(int level) {
         const int index = level - 1;
@@ -154,6 +172,8 @@ void CGame::Initialize() {
     const XMVECTORF32 background = { 0.05f, 0.06f, 0.10f, 1.0f };
     m_pRenderer->SetBgColor(background);
     LoadImages();
+    LoadLevelCompletion();
+    LoadKeyBindings();
     m_progress.Load("OppositeEnds_scores.txt");
     RefreshLevelUnlocks();
     m_levelLoaded = LoadLevel(1);
@@ -282,6 +302,38 @@ bool CGame::LoadLevel(int number) {
     return false;
 }
 
+void CGame::SaveLevelCompletion(int level) {
+    std::ofstream saveFile("SaveData\\saveData.txt");
+    saveFile << "starsPerLevel= { ";
+    for (int i = 0; i < 7; ++i) {
+        if (i != 6) {
+            saveFile << g_numStarsPerLevel.at(i) << " ";
+        }
+        else {
+            saveFile << g_numStarsPerLevel.at(i) << " }\n";
+        }
+    }
+}
+
+bool CGame::LoadLevelCompletion() {
+    std::ifstream saveFile("SaveData\\saveData.txt");
+    if (!saveFile.is_open()) { return false; }
+
+    for (int i = 0; i < 7; ++i) {
+        std::string temp;
+        saveFile >> temp;
+
+        if (temp == "starsPerLevel=" || temp == "{" || temp == "}") {
+            --i;
+        }
+        else if (temp == "0" || temp == "1" || temp == "2" || temp == "3") {
+            g_numStarsPerLevel.at(i) = std::stoi(temp);
+        }
+    }
+
+    return true;
+}
+
 void CGame::LoadImages() {
     m_pRenderer->BeginResourceUpload();
     m_pRenderer->Load(eSprite::PlayButton, "play");
@@ -342,10 +394,10 @@ void CGame::KeyboardHandler() {
 
     if (m_bGameWon) {
         const bool click = m_pKeyboard->TriggerDown(VK_LBUTTON);
-        const bool retry = m_pKeyboard->TriggerDown('R') ||
+        const bool retry = m_pKeyboard->TriggerDown(m_keyBindings.reset) ||
             (click && MouseOverRect(kVictoryRetryX, kVictorySecondaryY,
                 kVictorySecondaryWidth, kVictorySecondaryHeight));
-        const bool select = m_pKeyboard->TriggerDown('L') ||
+        const bool select = m_pKeyboard->TriggerDown(m_keyBindings.openMenu) ||
             (click && MouseOverRect(kVictorySelectX, kVictorySecondaryY,
                 kVictorySecondaryWidth, kVictorySecondaryHeight));
         const bool next = m_pKeyboard->TriggerDown(VK_RETURN) ||
@@ -389,13 +441,13 @@ void CGame::KeyboardHandler() {
 
     if (m_bGameLost) {
         const bool click = m_pKeyboard->TriggerDown(VK_LBUTTON);
-        const bool retry = m_pKeyboard->TriggerDown('R') ||
+        const bool retry = m_pKeyboard->TriggerDown(m_keyBindings.reset) ||
             m_pKeyboard->TriggerDown(VK_RETURN) ||
             (click && MouseOverRect(kVictoryNextX, kVictoryNextY,
                 kVictoryNextWidth, kVictoryNextHeight));
         const bool menu = click && MouseOverRect(kVictoryRetryX, kVictorySecondaryY,
                 kVictorySecondaryWidth, kVictorySecondaryHeight);
-        const bool select = m_pKeyboard->TriggerDown('L') ||
+        const bool select = m_pKeyboard->TriggerDown(m_keyBindings.openMenu) ||
             (click && MouseOverRect(kVictorySelectX, kVictorySecondaryY,
                 kVictorySecondaryWidth, kVictorySecondaryHeight));
 
@@ -468,8 +520,126 @@ void CGame::KeyboardHandler() {
             }
         }
         else if (m_menuPage == MenuPage::Settings) {
-            if (HandleSettingsInput(click))
+            if (click && MouseOverRect(
+                kSettingsButtonX,
+                kSettingsRebindY,
+                kSettingsButtonWidth,
+                kSettingsButtonHeight)) {
+                m_audio.Play(AudioEffect::Click);
+                m_menuPage = MenuPage::Rebinding;
+            }
+            else if (click && MouseOverRect(
+                kSettingsButtonX,
+                kSettingsDeleteSaveY,
+                kSettingsButtonWidth,
+                kSettingsButtonHeight)) {
+                m_audio.Play(AudioEffect::Click);
+
+                const int status = std::remove("CompletedLevels\\saveData.txt");
+                if (status == 0) {
+                    m_saveDataStatus = "Save data deleted.";
+                }
+                else {
+                    m_saveDataStatus = "No save data found.";
+                }
+
+                g_numStarsPerLevel = { 0, 0, 0, 0, 0, 0, 0 };
+            }
+            else if (click && MouseOverRect(
+                kSettingsButtonX,
+                kSettingsFogY,
+                kSettingsButtonWidth,
+                70.0f)) {
+                m_audio.Play(AudioEffect::Click);
+                m_visibilityEnabled = !m_visibilityEnabled;
+            }
+            else if (click && MouseOverRect(
+                kSettingsButtonX,
+                kSettingsMusicY,
+                kSettingsButtonWidth,
+                70.0f)) {
+                m_audio.SetMusicEnabled(!m_audio.MusicEnabled());
+                if (m_audio.EffectsEnabled()) {
+                    m_audio.Play(AudioEffect::Click);
+                }
+            }
+            else if (click && MouseOverRect(
+                kSettingsButtonX,
+                kSettingsEffectsY,
+                kSettingsButtonWidth,
+                70.0f)) {
+                const bool enabled = !m_audio.EffectsEnabled();
+                m_audio.SetEffectsEnabled(enabled);
+                if (enabled) {
+                    m_audio.Play(AudioEffect::Click);
+                }
+            }
+            else if (click && MouseOverRect(
+                kSettingsButtonX,
+                kSettingsBackY,
+                kSettingsBackWidth,
+                kSettingsBackHeight)) {
+                m_audio.Play(AudioEffect::Click);
                 m_menuPage = MenuPage::Main;
+            }
+        }
+        else if (m_menuPage == MenuPage::Rebinding) {
+            if (click && MouseOverRect(
+                kSettingsButtonX,
+                kRebindingBackY,
+                kRebindingBackWidth,
+                kRebindingBackHeight)) {
+                m_audio.Play(AudioEffect::Click);
+                m_menuPage = MenuPage::Settings;
+                m_rebindingReady = false;
+                m_activeRebinding = nullptr;
+            }
+            else {
+                if (click && MouseOverRect(150, 600, 150, 72)) {
+                    m_audio.Play(AudioEffect::Click);
+                    m_activeRebinding = &m_keyBindings.moveUp;
+                }
+                else if (click && MouseOverRect(360, 600, 150, 72)) {
+                    m_audio.Play(AudioEffect::Click);
+                    m_activeRebinding = &m_keyBindings.moveDown;
+                }
+                else if (click && MouseOverRect(560, 600, 150, 72)) {
+                    m_audio.Play(AudioEffect::Click);
+                    m_activeRebinding = &m_keyBindings.moveLeft;
+                }
+                else if (click && MouseOverRect(150, 500, 150, 72)) {
+                    m_audio.Play(AudioEffect::Click);
+                    m_activeRebinding = &m_keyBindings.moveRight;
+                }
+                else if (click && MouseOverRect(360, 500, 150, 72)) {
+                    m_audio.Play(AudioEffect::Click);
+                    m_activeRebinding = &m_keyBindings.reset;
+                }
+                else if (click && MouseOverRect(560, 500, 150, 72)) {
+                    m_activeRebinding = &m_keyBindings.hint;
+                    m_audio.Play(AudioEffect::Click);
+                }
+                else if (click && MouseOverRect(150, 400, 150, 72)) {
+                    m_audio.Play(AudioEffect::Click);
+                    m_activeRebinding = &m_keyBindings.openMenu;
+                }
+                else if (click && MouseOverRect(360, 400, 150, 72)) {
+                    m_audio.Play(AudioEffect::Click);
+                    m_activeRebinding = &m_keyBindings.undo;
+                }
+                else if (click && MouseOverRect(560, 400, 150, 72)) {
+                    m_audio.Play(AudioEffect::Click);
+                    m_activeRebinding = &m_keyBindings.routePreview;
+                }
+                else if (click && MouseOverRect(360, 305, 150, 72)) {
+                    m_audio.Play(AudioEffect::Click);
+                    m_activeRebinding = &m_keyBindings.toggleVisibility;
+                }
+
+                if (m_activeRebinding != nullptr) {
+                    ProcessRebinding(*m_activeRebinding);
+                }
+            }
         }
         else if (m_menuPage == MenuPage::LevelSelect && click) {
             for (int level = 1; level <= kCampaignLevelCount; ++level) {
@@ -513,7 +683,7 @@ void CGame::KeyboardHandler() {
         return;
     }
 
-    if (m_pKeyboard->TriggerDown('R')) {
+    if (m_pKeyboard->TriggerDown(m_keyBindings.reset)) {
         m_audio.Play(AudioEffect::Reset);
         m_obstacles.Reset();
         m_exploration.Reset(m_obstacles);
@@ -525,7 +695,7 @@ void CGame::KeyboardHandler() {
         m_oppositeSprite = eSprite::OppositeCharaDown;
         return;
     }
-    if (m_pKeyboard->TriggerDown('Z')) {
+    if (m_pKeyboard->TriggerDown(m_keyBindings.undo)) {
         if (m_obstacles.Undo() && !m_facingHistory.empty()) {
             m_audio.Play(AudioEffect::Undo);
             m_hintText.clear();
@@ -542,7 +712,7 @@ void CGame::KeyboardHandler() {
 
     // H asks the exact puzzle solver for one next move. It never moves
     // either player or modifies the undo history or move count.
-    if (m_pKeyboard->TriggerDown('H')) {
+    if (m_pKeyboard->TriggerDown(m_keyBindings.hint)) {
         m_audio.Play(AudioEffect::Click);
         m_previewDirection = '\0';
         const auto hint = PuzzleSolver::Solve(m_obstacles);
@@ -563,8 +733,9 @@ void CGame::KeyboardHandler() {
 
     // P previews up to four solver moves without modifying the actual board.
     // Press P again to hide the trail. A real move, Undo or Reset invalidates it.
-    if (m_pKeyboard->TriggerDown('P')) {
+    if (m_pKeyboard->TriggerDown(m_keyBindings.routePreview)) {
         m_audio.Play(AudioEffect::Click);
+
         if (!m_routeSteps.empty()) {
             ClearRoutePreview();
         }
@@ -589,22 +760,30 @@ void CGame::KeyboardHandler() {
         return;
     }
 
-    if (m_pKeyboard->TriggerDown('W') || m_pKeyboard->TriggerDown(VK_UP)) {
+    // back to menu
+    if (m_pKeyboard->TriggerDown(m_keyBindings.openMenu)) {
+        m_bGameStarted = false;
+        m_bGameLost = false;
+        m_bGameWon = false;
+        m_allLevelsComplete = false;
+    }
+
+    if (m_pKeyboard->TriggerDown(m_keyBindings.moveUp)) {
         TryMove(-1, 0);
         m_primarySprite = eSprite::PrimaryCharaUp;
         m_oppositeSprite = eSprite::OppositeCharaDown;
     }
-    else if (m_pKeyboard->TriggerDown('A') || m_pKeyboard->TriggerDown(VK_LEFT)) {
+    else if (m_pKeyboard->TriggerDown(m_keyBindings.moveLeft)) {
         TryMove(0, -1);
         m_primarySprite = eSprite::PrimaryCharaLeft;
         m_oppositeSprite = eSprite::OppositeCharaRight;
     }
-    else if (m_pKeyboard->TriggerDown('S') || m_pKeyboard->TriggerDown(VK_DOWN)) {
+    else if (m_pKeyboard->TriggerDown(m_keyBindings.moveDown)) {
         TryMove(1, 0);
         m_primarySprite = eSprite::PrimaryCharaDown;
         m_oppositeSprite = eSprite::OppositeCharaUp;
     }
-    else if (m_pKeyboard->TriggerDown('D') || m_pKeyboard->TriggerDown(VK_RIGHT)) {
+    else if (m_pKeyboard->TriggerDown(m_keyBindings.moveRight)) {
         TryMove(0, 1);
         m_primarySprite = eSprite::PrimaryCharaRight;
         m_oppositeSprite = eSprite::OppositeCharaLeft;
@@ -845,6 +1024,28 @@ void CGame::DrawStartScreen() {
     else if (m_menuPage == MenuPage::Settings) {
         DrawSettingsScreen();
     }
+    else if (m_menuPage == MenuPage::Rebinding) {
+
+        DrawMenuButton("UP", 150, 600, 150, 72, 120);
+        DrawMenuButton("DOWN", 360, 600, 150, 72, 320);
+        DrawMenuButton("LEFT", 560, 600, 150, 72, 520);
+        DrawMenuButton("RIGHT", 150, 500, 150, 72, 120);
+        DrawMenuButton("RESET", 360, 500, 150, 72, 320);
+        DrawMenuButton("HINT", 560, 500, 150, 72, 520);
+        DrawMenuButton("MENU", 150, 400, 150, 72, 120);
+        DrawMenuButton("UNDO", 360, 400, 150, 72, 320);
+        DrawMenuButton("ROUTE", 560, 400, 150, 72, 520);
+        DrawMenuButton("VISIBILITY", 360, 305, 150, 72, 290);
+        DrawMenuButton("BACK", 360, 125, 260, 72, 328);
+
+        if (m_activeRebinding != nullptr) {
+            const std::string message = "Press a key to rebind " + std::string(GetRebindingName());
+
+            m_pRenderer->DrawScreenText(message.c_str(), Vector2(180, 475), Colors::White);
+            m_pRenderer->DrawScreenText("Pess BACK to cancel rebinding", Vector2(180, 520), Colors::White);
+        }
+
+    }
     else if (m_menuPage == MenuPage::LevelSelect) {
         m_pRenderer->DrawScreenText("SELECT LEVEL", Vector2(CenteredTextX("SELECT LEVEL", 360.0f), 70), Colors::Cyan);
         if (ENFORCE_LEVEL_UNLOCKS) {
@@ -869,18 +1070,51 @@ void CGame::DrawStartScreen() {
 // All UI drawing happens inside RenderFrame's BeginFrame/EndFrame pair.
 void CGame::DrawSettingsScreen() {
     const auto text = [this](const char* label, float y, bool accent) {
-        m_pRenderer->DrawScreenText(label, Vector2(CenteredTextX(label, 360), y),
+        m_pRenderer->DrawScreenText(label,
+            Vector2(CenteredTextX(label, 360), y),
             accent ? Colors::Cyan : Colors::White);
-    };
-    const auto button = [this](const char* label, float y, float width) {
-        DrawMenuButton(label, 360, y, width, 70, CenteredTextX(label, 360));
-    };
-    text("SETTINGS", 110, true);
-    text("GAMEPLAY AND AUDIO", 230, false);
-    button(m_visibilityEnabled ? "FOG: ON" : "FOG: OFF", 405, 342);
-    button(m_audio.MusicEnabled() ? "MUSIC: ON" : "MUSIC: OFF", 315, 342);
-    button(m_audio.EffectsEnabled() ? "SFX: ON" : "SFX: OFF", 225, 342);
-    button("BACK", 115, 260);
+        };
+
+    const auto button = [this](const char* label, float y, float width,
+        float height = 70.0f) {
+            DrawMenuButton(label, 360, y, width, height,
+                CenteredTextX(label, 360));
+        };
+
+    text("SETTINGS", 60, true);
+
+    button("REBIND CONTROLS",
+        kSettingsRebindY,
+        kSettingsButtonWidth,
+        kSettingsButtonHeight);
+
+    button("DELETE SAVE DATA",
+        kSettingsDeleteSaveY,
+        kSettingsButtonWidth,
+        kSettingsButtonHeight);
+
+    if (!m_saveDataStatus.empty()) {
+        m_pRenderer->DrawScreenText(
+            m_saveDataStatus.c_str(),
+            Vector2(260, 525),
+            Colors::White);
+    }
+
+    button(m_visibilityEnabled ? "FOG: ON" : "FOG: OFF",
+        kSettingsFogY,
+        kSettingsButtonWidth);
+
+    button(m_audio.MusicEnabled() ? "MUSIC: ON" : "MUSIC: OFF",
+        kSettingsMusicY,
+        kSettingsButtonWidth);
+
+    button(m_audio.EffectsEnabled() ? "SFX: ON" : "SFX: OFF",
+        kSettingsEffectsY,
+        kSettingsButtonWidth);
+
+    button("BACK",
+        kSettingsBackY,
+        kSettingsBackWidth);
 }
 
 void CGame::DrawPauseScreen() {
@@ -1115,10 +1349,14 @@ void CGame::DrawGameGrid() {
                 DrawTile(row, col, XMFLOAT4(1, 1, 1, 1), eSprite::PortalDestination);
 			}
             // make sure to draw the tiles under goals and start positions
-            else if (m_obstacles.IsTile(pos) || m_obstacles.IsPrimaryGoal(pos) || m_obstacles.IsOppositeGoal(pos) || m_obstacles.IsPrimaryStart(pos) || m_obstacles.IsOppositeStart(pos) || m_obstacles.IsCrateStart(pos)) {
+            else if (m_obstacles.IsTile(pos) || m_obstacles.IsPrimaryGoal(pos) || m_obstacles.IsOppositeGoal(pos) || m_obstacles.IsSharedGoal(pos) 
+                        || m_obstacles.IsPrimaryStart(pos) || m_obstacles.IsOppositeStart(pos) || m_obstacles.IsCrateStart(pos)) {
                 DrawTile(row, col, (row + col) % 2 == 0 ? gray : lightGray);
             }
         }
+    }
+    if (m_obstacles.GetisSharedGoal()) {
+        DrawSharedGoal(m_obstacles.SharedGoal());
     }
     DrawGoals(m_obstacles.PrimaryGoal(), m_obstacles.OppositeGoal());
     for (int row = 0; row < m_obstacles.Height(); ++row)
@@ -1598,6 +1836,7 @@ void CGame::GameWon() {
 	// Update the global star count if the player earned more stars than before.
     if (m_winStars > g_numStarsPerLevel.at(m_levelNumber - 1)) {
         g_numStarsPerLevel.at(m_levelNumber - 1) = m_winStars;
+        SaveLevelCompletion(m_levelNumber);
 	}
 }
 
@@ -1615,4 +1854,168 @@ void CGame::Release() {
     m_audio.Shutdown();
     delete m_pRenderer;
     m_pRenderer = nullptr;
+}
+
+void CGame::ProcessRebinding(unsigned short& keyBinding) {
+    static bool previousState[256] = {};
+    bool anyKeyDown = false;
+
+    for (int key = 0; key < 256; ++key) {
+        const bool isDown =
+            (GetAsyncKeyState(key) & 0x8000) != 0;
+
+        if (isDown) {
+            anyKeyDown = true;
+        }
+    }
+
+    for (int key = 8; key < 256; ++key) {
+        const bool isDown =
+            (GetAsyncKeyState(key) & 0x8000) != 0;
+
+        const bool wasDown = previousState[key];
+
+        if (isDown && !wasDown && key != VK_ESCAPE) {
+            const unsigned short newBinding =
+                static_cast<unsigned short>(key);
+
+            if (!IsKeyAlreadyBound(newBinding) ||
+                newBinding == keyBinding) {
+                keyBinding = newBinding;
+                CancelRebinding();
+            }
+
+            break;
+        }
+    }
+
+    for (int key = 0; key < 256; ++key) {
+        previousState[key] =
+            (GetAsyncKeyState(key) & 0x8000) != 0;
+    }
+
+	SaveKeyBindings();
+}
+
+void CGame::CancelRebinding() {
+    m_activeRebinding = nullptr;
+    m_rebindingReady = false;
+}
+
+bool CGame::IsKeyAlreadyBound(unsigned short key) const {
+    return key == m_keyBindings.moveUp ||
+        key == m_keyBindings.moveDown ||
+        key == m_keyBindings.moveLeft ||
+        key == m_keyBindings.moveRight ||
+        key == m_keyBindings.reset ||
+        key == m_keyBindings.hint ||
+        key == m_keyBindings.openMenu ||
+        key == m_keyBindings.undo ||
+        key == m_keyBindings.routePreview ||
+        key == m_keyBindings.toggleVisibility;
+}
+
+const char* CGame::GetRebindingName() const {
+    if (m_activeRebinding == &m_keyBindings.moveUp) {
+        return "Move Up";
+    }
+
+    if (m_activeRebinding == &m_keyBindings.moveDown) {
+        return "Move Down";
+    }
+
+    if (m_activeRebinding == &m_keyBindings.moveLeft) {
+        return "Move Left";
+    }
+
+    if (m_activeRebinding == &m_keyBindings.moveRight) {
+        return "Move Right";
+    }
+
+    if (m_activeRebinding == &m_keyBindings.reset) {
+        return "Reset";
+    }
+
+    if (m_activeRebinding == &m_keyBindings.hint) {
+        return "Hint";
+    }
+
+    if (m_activeRebinding == &m_keyBindings.openMenu) {
+        return "Open Menu";
+    }
+
+    if (m_activeRebinding == &m_keyBindings.undo) {
+        return "Undo";
+    }
+
+    if (m_activeRebinding == &m_keyBindings.routePreview) {
+        return "Route Preview";
+    }
+
+    if (m_activeRebinding == &m_keyBindings.toggleVisibility) {
+        return "Toggle Visibility";
+    }
+
+    return "Unknown Action";
+}
+
+bool CGame::LoadKeyBindings() {
+    std::ifstream keyBindings("SaveData\\keyBindings.txt");
+    if (!keyBindings.is_open()) { return false; }
+
+    const auto readBinding = [](const std::string& value) {
+        if (value.empty()) return static_cast<unsigned short>(0);
+        bool numeric = true;
+        for (const char character : value) {
+            if (character < '0' || character > '9') {
+                numeric = false;
+                break;
+            }
+        }
+        return numeric ? static_cast<unsigned short>(std::stoi(value)) :
+            static_cast<unsigned short>(value[0]);
+    };
+
+    while (true) {
+        std::string name;
+        std::string value;
+        keyBindings >> name >> value;
+        if (!keyBindings) break;
+
+        if (name == "moveUp=") m_keyBindings.moveUp = readBinding(value);
+        else if (name == "moveLeft=") m_keyBindings.moveLeft = readBinding(value);
+        else if (name == "moveDown=") m_keyBindings.moveDown = readBinding(value);
+        else if (name == "moveRight=") m_keyBindings.moveRight = readBinding(value);
+        else if (name == "reset=") m_keyBindings.reset = readBinding(value);
+        else if (name == "hint=") m_keyBindings.hint = readBinding(value);
+        else if (name == "openMenu=") m_keyBindings.openMenu = readBinding(value);
+        else if (name == "undo=") m_keyBindings.undo = readBinding(value);
+        else if (name == "routePreview=") m_keyBindings.routePreview = readBinding(value);
+        else if (name == "toggleVisibility=") m_keyBindings.toggleVisibility = readBinding(value);
+        else if (name == "confirm=") m_keyBindings.confirm = readBinding(value);
+        else if (name == "back=") m_keyBindings.back = readBinding(value);
+        else if (name == "toggleControls=") m_keyBindings.toggleControls = readBinding(value);
+        else if (name == "levelSelect=") m_keyBindings.levelSelect = readBinding(value);
+    }
+
+    return true;
+}
+
+void CGame::SaveKeyBindings() {
+    std::ofstream keyBindings("SaveData\\keyBindings.txt");
+
+    keyBindings << "moveUp= " << m_keyBindings.moveUp << "\n";
+    keyBindings << "moveLeft= " << m_keyBindings.moveLeft << "\n";
+    keyBindings << "moveDown= " << m_keyBindings.moveDown << "\n";
+    keyBindings << "moveRight= " << m_keyBindings.moveRight << "\n";
+    keyBindings << "reset= " << m_keyBindings.reset << "\n";
+    keyBindings << "hint= " << m_keyBindings.hint << "\n";
+    keyBindings << "openMenu= " << m_keyBindings.openMenu << "\n";
+    keyBindings << "undo= " << m_keyBindings.undo << "\n";
+    keyBindings << "routePreview= " << m_keyBindings.routePreview << "\n";
+    keyBindings << "toggleVisibility= " << m_keyBindings.toggleVisibility << "\n";
+    keyBindings << "confirm= " << m_keyBindings.confirm << "\n";
+    keyBindings << "back= " << m_keyBindings.back << "\n";
+    keyBindings << "toggleControls= " << m_keyBindings.toggleControls << "\n";
+    keyBindings << "levelSelect= " << m_keyBindings.levelSelect << "\n";
 }

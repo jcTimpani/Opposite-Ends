@@ -43,7 +43,8 @@ bool ObstacleSystem::LoadFromText(const std::string& text, std::string* error) {
     }
     if (tiles.empty() || tiles[0].empty()) return Fail(error, "Level is empty");
 
-    Position primary{ 0, 0 }, opposite{ 0, 0 }, primaryGoal{ 0, 0 }, oppositeGoal{ 0, 0 };
+    Position primary{ 0, 0 }, opposite{ 0, 0 }, primaryGoal{ 0, 0 }, oppositeGoal{ 0, 0 }, sharedGoal{ 0, 0 };
+    bool isSharedGoal = false;
     int redCount = 0, blueCount = 0, redGoalCount = 0, blueGoalCount = 0;
     std::vector<Position> plates, doors, crates;
 
@@ -65,6 +66,7 @@ bool ObstacleSystem::LoadFromText(const std::string& text, std::string* error) {
             case 'k': crates.push_back(pos); break;
 			case '-': break; // empty space, not a tile
             case 'i': break; // ice tile
+            case 's': sharedGoal = pos; isSharedGoal = true; break; // shared goal
             default:
 				// if char is lowercase it is a portal if it is uppercase it is a portal destination
                 if (other != ' ' && other != '\t') {
@@ -86,8 +88,13 @@ bool ObstacleSystem::LoadFromText(const std::string& text, std::string* error) {
             }
         }
     }
-    if (redCount != 1 || blueCount != 1 || redGoalCount != 1 || blueGoalCount != 1)
-        return Fail(error, "Need exactly one r, b, c, and h in each level");
+    if (redCount != 1 || blueCount != 1)
+        return Fail(error, "Need exactly one r and b in each level");
+    // must have a shared goal or a primary and opposite goal
+    if (!isSharedGoal && (redGoalCount != 1 || blueGoalCount != 1))
+        return Fail(error, "Need exactly one c and h in each level without a shared goal");
+    if (isSharedGoal && (redGoalCount != 0 || blueGoalCount != 0))
+        return Fail(error, "Level cannot contain both a shared goal and a primary or opposite goal");
     if (!doors.empty() && plates.empty())
         return Fail(error, "A door needs at least one pressure plate");
 
@@ -99,6 +106,8 @@ bool ObstacleSystem::LoadFromText(const std::string& text, std::string* error) {
     m_oppositeStart = opposite;
     m_primaryGoal = primaryGoal;
     m_oppositeGoal = oppositeGoal;
+    m_sharedGoal = sharedGoal;
+    m_isSharedGoal = isSharedGoal;
     m_plates = std::move(plates);
     m_doors = std::move(doors);
     m_initialCrates = std::move(crates);
@@ -137,14 +146,14 @@ bool ObstacleSystem::IsPortal(const Position& pos) const {
     if (!InBounds(pos)) { return false; }
 
 	return (std::islower(m_tiles[pos.row][pos.col]) && !IsIceTile(pos) && !IsWall(pos) && !IsCrateStart(pos) && !IsPrimaryStart(pos) 
-        && !IsOppositeStart(pos) && !IsPrimaryGoal(pos) && !IsOppositeGoal(pos) && !IsDoor(pos) && !IsPlate(pos) && !IsTile(pos));
+        && !IsOppositeStart(pos) && !IsPrimaryGoal(pos) && !IsOppositeGoal(pos) && !IsSharedGoal(pos) && !IsDoor(pos) && !IsPlate(pos) && !IsTile(pos));
 }
 
 bool ObstacleSystem::IsPortalDestination(const Position& pos) const {
     if (!InBounds(pos)) { return false; }
 
     return (std::isupper(m_tiles[pos.row][pos.col]) && !IsIceTile(pos) && !IsWall(pos) && !IsCrateStart(pos) && !IsPrimaryStart(pos)
-        && !IsOppositeStart(pos) && !IsPrimaryGoal(pos) && !IsOppositeGoal(pos) && !IsDoor(pos) && !IsPlate(pos) && !IsTile(pos));
+        && !IsOppositeStart(pos) && !IsPrimaryGoal(pos) && !IsOppositeGoal(pos) && !IsSharedGoal(pos) && !IsDoor(pos) && !IsPlate(pos) && !IsTile(pos));
 }
 
 bool ObstacleSystem::IsPrimaryGoal(const Position& pos) const {
@@ -153,6 +162,10 @@ bool ObstacleSystem::IsPrimaryGoal(const Position& pos) const {
 
 bool ObstacleSystem::IsOppositeGoal(const Position& pos) const {
     return SamePosition(pos, m_oppositeGoal);
+}
+
+bool ObstacleSystem::IsSharedGoal(const Position& pos) const {
+    return m_isSharedGoal && SamePosition(pos, m_sharedGoal);
 }
 
 bool ObstacleSystem::IsPrimaryStart(const Position& pos) const {
@@ -232,12 +245,19 @@ ObstacleSystem::Position ObstacleSystem::FindPortalDestination(const Position& p
 }
 
 bool ObstacleSystem::IsWon() const {
+    if (m_isSharedGoal) {
+        return SamePosition(m_primary, m_sharedGoal) && SamePosition(m_opposite, m_sharedGoal);
+    }
     return m_width > 0 && SamePosition(m_primary, m_primaryGoal) &&
         SamePosition(m_opposite, m_oppositeGoal);
 }
 
 bool ObstacleSystem::IsLost() const {
     return !InBounds(m_primary) || !InBounds(m_opposite) || IsEmpty(m_primary) || IsEmpty(m_opposite);
+}
+
+bool ObstacleSystem::GetisSharedGoal() {
+    return m_isSharedGoal;
 }
 
 bool ObstacleSystem::TryMove(int rowDelta, int colDelta) {
@@ -256,6 +276,12 @@ bool ObstacleSystem::TryMoveInternal(int rowDelta, int colDelta, bool recordHist
 
     // Both players calculate moves from the SAME pre-turn board state.
     const auto planMove = [this](Position start, int dr, int dc) {
+
+        MovePlan nextPrimary;
+        MovePlan nextOpposite;
+        nextPrimary.destination = Advance(m_primary, dr, dc);
+        nextOpposite.destination = Advance(m_opposite, dr, dc);
+
         MovePlan plan;
         plan.destination = Advance(start, dr, dc);
 
@@ -389,6 +415,9 @@ bool ObstacleSystem::TryMoveInternal(int rowDelta, int colDelta, bool recordHist
         primary.allowed = false;
     if (opposite.allowed && !primary.allowed && SamePosition(opposite.destination, m_primary))
         opposite.allowed = false;
+    // characters will overlap only when entering the shared goal together
+    if (SamePosition(opposite.destination, primary.destination) && IsSharedGoal(primary.destination) && IsSharedGoal(opposite.destination))
+        opposite.allowed = true; primary.allowed = true;
     if (!primary.allowed && !opposite.allowed) return false;
 
     if (recordHistory) m_history.push_back({ m_primary, m_opposite, m_crates });

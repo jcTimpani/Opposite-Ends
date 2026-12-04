@@ -17,6 +17,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <fstream>
 
 // global var for completion history
 extern std::vector<int> g_numStarsPerLevel;
@@ -78,6 +79,7 @@ private:
     enum class MenuPage {
         Main,
         Settings,
+        Rebinding,
         HowToPlay,
         LevelSelect
     };
@@ -160,10 +162,15 @@ private:
 
     int m_minimumMoves = -1;
 
+    std::string m_saveDataStatus;
+
     // =========================
     // Level Management
     // =========================
     bool LoadLevel(int number);
+
+    void SaveLevelCompletion(int level);
+    bool LoadLevelCompletion();
 
     Vector2 CellCenter(int row, int col) const;
 
@@ -215,8 +222,41 @@ private:
     // Input and Movement
     // =========================
     void KeyboardHandler();
-
     void TryMove(int rowDelta, int colDelta);
+
+    // =========================
+    // Key Bindings and Rebinding
+    // =========================
+    struct KeyBindings {
+        unsigned short moveUp = 'W';
+        unsigned short moveDown = 'S';
+        unsigned short moveLeft = 'A';
+        unsigned short moveRight = 'D';
+        unsigned short reset = 'R';
+        unsigned short hint = 'H';
+        unsigned short openMenu = 'M';
+        unsigned short undo = 'Z';
+        unsigned short routePreview = 'P';
+        unsigned short toggleVisibility = 'V';
+
+        unsigned short confirm = VK_RETURN;
+        unsigned short back = VK_ESCAPE;
+        unsigned short toggleControls = VK_TAB;
+        unsigned short levelSelect = 'L';
+    };
+
+    KeyBindings m_keyBindings;
+    bool m_rebindingReady = false;
+    unsigned short* m_activeRebinding = nullptr;
+
+    const char* GetRebindingName() const;
+
+    void ProcessRebinding(unsigned short& k);
+    void CancelRebinding();
+    bool IsKeyAlreadyBound(unsigned short k) const;
+
+    bool LoadKeyBindings();
+    void SaveKeyBindings();
 
     // =========================
     // Win and Lose Conditions

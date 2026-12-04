@@ -1,0 +1,14 @@
+moveUp= 87
+moveLeft= 65
+moveDown= 83
+moveRight= 68
+reset= 82
+hint= 72
+openMenu= 77
+undo= 90
+routePreview= 80
+toggleVisibility= 86
+confirm= 13
+back= 27
+toggleControls= 9
+levelSelect= 76
