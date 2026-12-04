@@ -248,6 +248,7 @@ private:
     KeyBindings m_keyBindings;
     bool m_rebindingReady = false;
     unsigned short* m_activeRebinding = nullptr;
+    bool m_isDefaultBindings = false;
 
     const char* GetRebindingName() const;
 
@@ -257,6 +258,8 @@ private:
 
     bool LoadKeyBindings();
     void SaveKeyBindings();
+
+    void DefaultKeyBindings();
 
     // =========================
     // Win and Lose Conditions

@@ -334,8 +334,9 @@ bool CGame::ResetSaveData() {
         m_saveDataStatus = "Could not delete save data.";
         return false;
     }
-    // The legacy stars file is no longer read. Key bindings are untouched.
+    // delete both save data and key bindings
     std::remove("SaveData\\saveData.txt");
+	std::remove("SaveData\\keyBindings.txt");
     g_numStarsPerLevel.assign(kCampaignLevelCount, 0);
     RefreshLevelUnlocks();
     m_saveDataStatus = "Save data deleted.";
@@ -631,9 +632,12 @@ void CGame::KeyboardHandler() {
                     m_audio.Play(AudioEffect::Click);
                     m_activeRebinding = &m_keyBindings.routePreview;
                 }
-                else if (click && MouseOverRect(360, 305, 150, 72)) {
+                else if (click && MouseOverRect(150, 305, 150, 72)) {
                     m_audio.Play(AudioEffect::Click);
                     m_activeRebinding = &m_keyBindings.toggleVisibility;
+                }
+                else if (click && MouseOverRect(460, 305, 300, 72)) {
+					DefaultKeyBindings();
                 }
 
                 if (m_activeRebinding != nullptr) {
@@ -1048,7 +1052,8 @@ void CGame::DrawStartScreen() {
         DrawMenuButton("MENU", 150, 400, 150, 72, 120);
         DrawMenuButton("UNDO", 360, 400, 150, 72, 320);
         DrawMenuButton("ROUTE", 560, 400, 150, 72, 520);
-        DrawMenuButton("VISIBILITY", 360, 305, 150, 72, 290);
+        DrawMenuButton("VISIBILITY", 150, 305, 150, 72, 80);
+        DrawMenuButton("RESTORE DEFAULTS", 460, 305, 300, 72, 320);
         DrawMenuButton("BACK", 360, 125, 260, 72, 328);
 
         if (m_activeRebinding != nullptr) {
@@ -1057,6 +1062,10 @@ void CGame::DrawStartScreen() {
             m_pRenderer->DrawScreenText(message.c_str(), Vector2(180, 475), Colors::White);
             m_pRenderer->DrawScreenText("Pess BACK to cancel rebinding", Vector2(180, 520), Colors::White);
         }
+
+        if (m_isDefaultBindings) {
+            m_pRenderer->DrawScreenText("Default key bindings restored", Vector2(180, 475), Colors::Cyan);
+		}
 
     }
     else if (m_menuPage == MenuPage::LevelSelect) {
@@ -1869,6 +1878,8 @@ void CGame::Release() {
 }
 
 void CGame::ProcessRebinding(unsigned short& keyBinding) {
+	m_isDefaultBindings = false;
+
     static bool previousState[256] = {};
     bool anyKeyDown = false;
 
@@ -2030,4 +2041,24 @@ void CGame::SaveKeyBindings() {
     keyBindings << "back= " << m_keyBindings.back << "\n";
     keyBindings << "toggleControls= " << m_keyBindings.toggleControls << "\n";
     keyBindings << "levelSelect= " << m_keyBindings.levelSelect << "\n";
+}
+
+void CGame::DefaultKeyBindings() {
+	m_isDefaultBindings = true;
+
+    m_keyBindings.moveUp = 'W';
+    m_keyBindings.moveLeft = 'A';
+    m_keyBindings.moveDown = 'S';
+    m_keyBindings.moveRight = 'D';
+    m_keyBindings.reset = 'R';
+    m_keyBindings.hint = 'H';
+    m_keyBindings.openMenu = VK_ESCAPE;
+    m_keyBindings.undo = 'Z';
+    m_keyBindings.routePreview = 'X';
+    m_keyBindings.toggleVisibility = 'V';
+    m_keyBindings.confirm = VK_RETURN;
+    m_keyBindings.back = VK_BACK;
+    m_keyBindings.toggleControls = 'C';
+    m_keyBindings.levelSelect = 'L';
+    SaveKeyBindings();
 }
