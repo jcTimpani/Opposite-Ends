@@ -70,6 +70,7 @@ private:
     enum class MenuPage {
         Main,
         Settings,
+        Rebinding,
         HowToPlay,
         LevelSelect
     };
@@ -178,8 +179,36 @@ private:
     // Input and Movement
     // =========================
     void KeyboardHandler();
-
     void TryMove(int rowDelta, int colDelta);
+
+    // =========================
+    // Key Bindings and Rebinding
+    // =========================
+    struct KeyBindings {
+        unsigned short moveUp = 'W';
+        unsigned short moveDown = 'S';
+        unsigned short moveLeft = 'A';
+        unsigned short moveRight = 'D';
+        unsigned short reset = 'R';
+        unsigned short hint = 'H';
+        unsigned short openMenu = 'M';
+        unsigned short undo = 'Z';
+        unsigned short routePreview = 'P';
+        unsigned short toggleVisibility = 'V';
+    };
+
+    KeyBindings m_keyBindings;
+    bool m_rebindingReady = false;
+    unsigned short* m_activeRebinding = nullptr;
+
+    const char* GetRebindingName() const;
+
+    void ProcessRebinding(unsigned short& k);
+    void CancelRebinding();
+    bool IsKeyAlreadyBound(unsigned short k) const;
+
+    void LoadKeyBindings();
+    void SaveKeyBindings() const;
 
     // =========================
     // Win and Lose Conditions

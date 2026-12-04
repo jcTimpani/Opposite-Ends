@@ -186,11 +186,11 @@ void CGame::KeyboardHandler() {
     if (!m_levelLoaded) return;
 
     // Visual-only accessibility toggle; does not affect stars or move count.
-    if (m_bGameStarted && m_pKeyboard->TriggerDown('V'))
+    if (m_bGameStarted && m_pKeyboard->TriggerDown(m_keyBindings.toggleVisibility))
         m_visibilityEnabled = !m_visibilityEnabled;
 
     if (m_bGameWon) {
-        if (m_pKeyboard->TriggerDown('R')) {
+        if (m_pKeyboard->TriggerDown(m_keyBindings.reset)) {
             m_obstacles.Reset();
             m_exploration.Reset(m_obstacles);
             m_bGameWon = false;
@@ -203,7 +203,7 @@ void CGame::KeyboardHandler() {
             m_primarySprite = eSprite::PrimaryCharaDown;
             m_oppositeSprite = eSprite::OppositeCharaDown;
         }
-        if (m_pKeyboard->TriggerDown('M')) {
+        if (m_pKeyboard->TriggerDown(m_keyBindings.openMenu)) {
             m_bGameWon = false;
             m_bGameLost = false;
             m_bGameStarted = false;
@@ -218,7 +218,7 @@ void CGame::KeyboardHandler() {
     }
 
     if (m_bGameLost) {
-        if (m_pKeyboard->TriggerDown('R')) {
+        if (m_pKeyboard->TriggerDown(m_keyBindings.reset)) {
             m_obstacles.Reset();
             m_exploration.Reset(m_obstacles);
             m_bGameLost = false;
@@ -230,7 +230,7 @@ void CGame::KeyboardHandler() {
             m_primarySprite = eSprite::PrimaryCharaDown;
             m_oppositeSprite = eSprite::OppositeCharaDown;
         }
-        if (m_pKeyboard->TriggerDown('M')) {
+        if (m_pKeyboard->TriggerDown(m_keyBindings.openMenu)) {
             m_bGameWon = false;
             m_bGameLost = false;
             m_bGameStarted = false;
@@ -266,6 +266,9 @@ void CGame::KeyboardHandler() {
                 m_menuPage = MenuPage::Main;
         }
         else if (m_menuPage == MenuPage::Settings) {
+            if (click && MouseOverRect(360, 402, 342, 76)) {
+                m_menuPage = MenuPage::Rebinding;
+            }
             if (click && MouseOverRect(360, 325, 342, 76))
                 m_showControls = !m_showControls;
             // option to delete save data
@@ -283,6 +286,39 @@ void CGame::KeyboardHandler() {
             }
             else if (click && MouseOverRect(360, 150, 260, 72))
                 m_menuPage = MenuPage::Main;
+        }
+        else if (m_menuPage == MenuPage::Rebinding) {
+            if (click && MouseOverRect(360, 150, 260, 72)) {
+                m_menuPage = MenuPage::Settings;
+                m_rebindingReady = false;
+                m_activeRebinding = nullptr;
+            }
+            else {
+
+                if (click && MouseOverRect(150, 600, 150, 72))
+                    m_activeRebinding = &m_keyBindings.moveUp;
+                if (click && MouseOverRect(360, 600, 150, 72))
+                    m_activeRebinding = &m_keyBindings.moveDown;
+                if (click && MouseOverRect(560, 600, 150, 72))
+                    m_activeRebinding = &m_keyBindings.moveLeft;
+                if (click && MouseOverRect(150, 500, 150, 72))
+                    m_activeRebinding = &m_keyBindings.moveRight;
+                if (click && MouseOverRect(360, 500, 150, 72))
+                    m_activeRebinding = &m_keyBindings.reset;
+                if (click && MouseOverRect(560, 500, 150, 72))
+                    m_activeRebinding = &m_keyBindings.hint;
+                if (click && MouseOverRect(150, 400, 150, 72))
+                    m_activeRebinding = &m_keyBindings.openMenu;
+                if (click && MouseOverRect(360, 400, 150, 72))
+                    m_activeRebinding = &m_keyBindings.undo;
+                if (click && MouseOverRect(560, 400, 150, 72))
+                    m_activeRebinding = &m_keyBindings.routePreview;
+                if (click && MouseOverRect(360, 305, 150, 72))
+                    m_activeRebinding = &m_keyBindings.toggleVisibility;
+
+                if (m_activeRebinding != nullptr)
+                    ProcessRebinding(*m_activeRebinding);
+            }
         }
         else if (m_menuPage == MenuPage::LevelSelect && click) {
             for (int level = 1; level <= 7; ++level) {
@@ -310,7 +346,7 @@ void CGame::KeyboardHandler() {
         return;
     }
 
-    if (m_pKeyboard->TriggerDown('R')) {
+    if (m_pKeyboard->TriggerDown(m_keyBindings.reset)) {
         m_obstacles.Reset();
         m_exploration.Reset(m_obstacles);
         m_facingHistory.clear();
@@ -321,7 +357,7 @@ void CGame::KeyboardHandler() {
         m_oppositeSprite = eSprite::OppositeCharaDown;
         return;
     }
-    if (m_pKeyboard->TriggerDown('Z')) {
+    if (m_pKeyboard->TriggerDown(m_keyBindings.undo)) {
         if (m_obstacles.Undo() && !m_facingHistory.empty()) {
             m_hintText.clear();
             m_previewDirection = '\0';
@@ -337,7 +373,7 @@ void CGame::KeyboardHandler() {
 
     // H asks the exact puzzle solver for one next move. It never moves
     // either player or modifies the undo history or move count.
-    if (m_pKeyboard->TriggerDown('H')) {
+    if (m_pKeyboard->TriggerDown(m_keyBindings.hint)) {
         m_previewDirection = '\0';
         const auto hint = PuzzleSolver::Solve(m_obstacles);
         if (hint.status == PuzzleSolver::Status::Solved) {
@@ -357,7 +393,7 @@ void CGame::KeyboardHandler() {
 
     // P previews up to four solver moves without modifying the actual board.
     // Press P again to hide the trail. A real move, Undo or Reset invalidates it.
-    if (m_pKeyboard->TriggerDown('P')) {
+    if (m_pKeyboard->TriggerDown(m_keyBindings.routePreview)) {
         if (!m_routeSteps.empty()) {
             ClearRoutePreview();
         }
@@ -383,29 +419,29 @@ void CGame::KeyboardHandler() {
     }
 
     // back to menu
-    if (m_pKeyboard->TriggerDown('M')) {
+    if (m_pKeyboard->TriggerDown(m_keyBindings.openMenu)) {
         m_bGameStarted = false;
         m_bGameLost = false;
         m_bGameWon = false;
         m_allLevelsComplete = false;
     }
 
-    if (m_pKeyboard->TriggerDown('W') || m_pKeyboard->TriggerDown(VK_UP)) {
+    if (m_pKeyboard->TriggerDown(m_keyBindings.moveUp)) {
         TryMove(-1, 0);
         m_primarySprite = eSprite::PrimaryCharaUp;
         m_oppositeSprite = eSprite::OppositeCharaDown;
     }
-    else if (m_pKeyboard->TriggerDown('A') || m_pKeyboard->TriggerDown(VK_LEFT)) {
+    else if (m_pKeyboard->TriggerDown(m_keyBindings.moveLeft)) {
         TryMove(0, -1);
         m_primarySprite = eSprite::PrimaryCharaLeft;
         m_oppositeSprite = eSprite::OppositeCharaRight;
     }
-    else if (m_pKeyboard->TriggerDown('S') || m_pKeyboard->TriggerDown(VK_DOWN)) {
+    else if (m_pKeyboard->TriggerDown(m_keyBindings.moveDown)) {
         TryMove(1, 0);
         m_primarySprite = eSprite::PrimaryCharaDown;
         m_oppositeSprite = eSprite::OppositeCharaUp;
     }
-    else if (m_pKeyboard->TriggerDown('D') || m_pKeyboard->TriggerDown(VK_RIGHT)) {
+    else if (m_pKeyboard->TriggerDown(m_keyBindings.moveRight)) {
         TryMove(0, 1);
         m_primarySprite = eSprite::PrimaryCharaRight;
         m_oppositeSprite = eSprite::OppositeCharaLeft;
@@ -518,6 +554,9 @@ void CGame::DrawStartScreen() {
     else if (m_menuPage == MenuPage::Settings) {
         m_pRenderer->DrawScreenText("SETTINGS", Vector2(290, 110), Colors::Cyan);
         m_pRenderer->DrawScreenText("GAMEPLAY OPTIONS", Vector2(242, 230), Colors::White);
+
+        DrawMenuButton("REBIND CONTROLS", 360, 402, 342, 76, 270);
+
         DrawMenuButton(m_showControls ? "CONTROLS: ON" : "CONTROLS: OFF",
             360, 325, 342, 76, 270);
 
@@ -527,6 +566,28 @@ void CGame::DrawStartScreen() {
         }
 
         DrawMenuButton("BACK", 360, 125, 260, 72, 328);
+    }
+    else if (m_menuPage == MenuPage::Rebinding) {
+
+        DrawMenuButton("UP", 150, 600, 150, 72, 120);
+        DrawMenuButton("DOWN", 360, 600, 150, 72, 320);
+        DrawMenuButton("LEFT", 560, 600, 150, 72, 520);
+        DrawMenuButton("RIGHT", 150, 500, 150, 72, 120);
+        DrawMenuButton("RESET", 360, 500, 150, 72, 320);
+        DrawMenuButton("HINT", 560, 500, 150, 72, 520);
+        DrawMenuButton("MENU", 150, 400, 150, 72, 120);
+        DrawMenuButton("UNDO", 360, 400, 150, 72, 320);
+        DrawMenuButton("ROUTE", 560, 400, 150, 72, 520);
+        DrawMenuButton("VISIBILITY", 360, 305, 150, 72, 290);
+        DrawMenuButton("BACK", 360, 125, 260, 72, 328);
+
+        if (m_activeRebinding != nullptr) {
+            const std::string message = "Press a key to rebind " + std::string(GetRebindingName());
+
+            m_pRenderer->DrawScreenText(message.c_str(), Vector2(180, 475), Colors::White);
+            m_pRenderer->DrawScreenText("Pess BACK to cancel rebinding", Vector2(180, 520), Colors::White);
+        }
+
     }
     else if (m_menuPage == MenuPage::LevelSelect) {
         m_pRenderer->DrawScreenText("SELECT LEVEL", Vector2(255, 110), Colors::Cyan);
@@ -899,4 +960,105 @@ void CGame::GameLost() {
 void CGame::Release() {
     delete m_pRenderer;
     m_pRenderer = nullptr;
+}
+
+void CGame::ProcessRebinding(unsigned short& keyBinding) {
+    static bool previousState[256] = {};
+    bool anyKeyDown = false;
+
+    for (int key = 0; key < 256; ++key) {
+        const bool isDown =
+            (GetAsyncKeyState(key) & 0x8000) != 0;
+
+        if (isDown) {
+            anyKeyDown = true;
+        }
+    }
+
+    for (int key = 8; key < 256; ++key) {
+        const bool isDown =
+            (GetAsyncKeyState(key) & 0x8000) != 0;
+
+        const bool wasDown = previousState[key];
+
+        if (isDown && !wasDown && key != VK_ESCAPE) {
+            const unsigned short newBinding =
+                static_cast<unsigned short>(key);
+
+            if (!IsKeyAlreadyBound(newBinding) ||
+                newBinding == keyBinding) {
+                keyBinding = newBinding;
+                CancelRebinding();
+            }
+
+            break;
+        }
+    }
+
+    for (int key = 0; key < 256; ++key) {
+        previousState[key] =
+            (GetAsyncKeyState(key) & 0x8000) != 0;
+    }
+}
+
+void CGame::CancelRebinding() {
+    m_activeRebinding = nullptr;
+    m_rebindingReady = false;
+}
+
+bool CGame::IsKeyAlreadyBound(unsigned short key) const {
+    return key == m_keyBindings.moveUp ||
+        key == m_keyBindings.moveDown ||
+        key == m_keyBindings.moveLeft ||
+        key == m_keyBindings.moveRight ||
+        key == m_keyBindings.reset ||
+        key == m_keyBindings.hint ||
+        key == m_keyBindings.openMenu ||
+        key == m_keyBindings.undo ||
+        key == m_keyBindings.routePreview ||
+        key == m_keyBindings.toggleVisibility;
+}
+
+const char* CGame::GetRebindingName() const {
+    if (m_activeRebinding == &m_keyBindings.moveUp) {
+        return "Move Up";
+    }
+
+    if (m_activeRebinding == &m_keyBindings.moveDown) {
+        return "Move Down";
+    }
+
+    if (m_activeRebinding == &m_keyBindings.moveLeft) {
+        return "Move Left";
+    }
+
+    if (m_activeRebinding == &m_keyBindings.moveRight) {
+        return "Move Right";
+    }
+
+    if (m_activeRebinding == &m_keyBindings.reset) {
+        return "Reset";
+    }
+
+    if (m_activeRebinding == &m_keyBindings.hint) {
+        return "Hint";
+    }
+
+    if (m_activeRebinding == &m_keyBindings.openMenu) {
+        return "Open Menu";
+    }
+
+    if (m_activeRebinding == &m_keyBindings.undo) {
+        return "Undo";
+    }
+
+    if (m_activeRebinding == &m_keyBindings.routePreview) {
+        return "Route Preview";
+    }
+
+    if (m_activeRebinding == &m_keyBindings.toggleVisibility) {
+        return "Toggle Visibility";
+    }
+
+    return "Unknown Action";
 }
