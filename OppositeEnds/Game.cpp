@@ -20,6 +20,7 @@ void CGame::Initialize() {
     m_pRenderer->SetBgColor(background);
     LoadImages();
     LoadLevelCompletion();
+    LoadKeyBindings();
     m_progress.Load("OppositeEnds_scores.txt");
     m_levelLoaded = LoadLevel(1);
     m_bGameStarted = false;
@@ -119,7 +120,7 @@ bool CGame::LoadLevel(int number) {
 }
 
 void CGame::SaveLevelCompletion(int level) {
-    std::ofstream saveFile("CompletedLevels\\saveData.txt");
+    std::ofstream saveFile("SaveData\\saveData.txt");
     saveFile << "starsPerLevel= { ";
     for (int i = 0; i < 7; ++i) {
         if (i != 6) {
@@ -132,7 +133,7 @@ void CGame::SaveLevelCompletion(int level) {
 }
 
 bool CGame::LoadLevelCompletion() {
-    std::ifstream saveFile("CompletedLevels\\saveData.txt");
+    std::ifstream saveFile("SaveData\\saveData.txt");
     if (!saveFile.is_open()) { return false; }
 
     for (int i = 0; i < 7; ++i) {
@@ -999,6 +1000,8 @@ void CGame::ProcessRebinding(unsigned short& keyBinding) {
         previousState[key] =
             (GetAsyncKeyState(key) & 0x8000) != 0;
     }
+
+	SaveKeyBindings();
 }
 
 void CGame::CancelRebinding() {
@@ -1061,4 +1064,74 @@ const char* CGame::GetRebindingName() const {
     }
 
     return "Unknown Action";
+}
+
+bool CGame::LoadKeyBindings() {
+    std::ifstream keyBindings("SaveData\\keyBindings.txt");
+    if (!keyBindings.is_open()) { return false; }
+
+    while (true) {
+        std::string temp;
+        keyBindings >> temp;
+
+        if (temp == "moveUp=") {
+			keyBindings >> temp;
+			m_keyBindings.moveUp = static_cast<unsigned short>(temp[0]);
+        }
+        if (temp == "moveLeft=") {
+            keyBindings >> temp;
+            m_keyBindings.moveLeft = static_cast<unsigned short>(temp[0]);
+		}
+        if (temp == "moveDown=") {
+            keyBindings >> temp;
+            m_keyBindings.moveDown = static_cast<unsigned short>(temp[0]);
+        }
+        if (temp == "moveRight=") {
+            keyBindings >> temp;
+            m_keyBindings.moveRight = static_cast<unsigned short>(temp[0]);
+        }
+        if (temp == "reset=") {
+            keyBindings >> temp;
+            m_keyBindings.reset = static_cast<unsigned short>(temp[0]);
+        }
+        if (temp == "hint=") {
+            keyBindings >> temp;
+            m_keyBindings.hint = static_cast<unsigned short>(temp[0]);
+        }
+        if (temp == "openMenu=") {
+            keyBindings >> temp;
+            m_keyBindings.openMenu = static_cast<unsigned short>(temp[0]);
+        }
+        if (temp == "undo=") {
+            keyBindings >> temp;
+            m_keyBindings.undo = static_cast<unsigned short>(temp[0]);
+        }
+        if (temp == "routePreview=") {
+            keyBindings >> temp;
+            m_keyBindings.routePreview = static_cast<unsigned short>(temp[0]);
+        }
+        if (temp == "toggleVisibility=") {
+            keyBindings >> temp;
+            m_keyBindings.toggleVisibility = static_cast<unsigned short>(temp[0]);
+        }
+        if (keyBindings.eof()) {
+            break;
+        }
+
+    }
+}
+
+void CGame::SaveKeyBindings() {
+    std::ofstream keyBindings("SaveData\\keyBindings.txt");
+
+	keyBindings << "moveUp= " << static_cast<char>(m_keyBindings.moveUp) << "\n";
+	keyBindings << "moveLeft= " << static_cast<char>(m_keyBindings.moveLeft) << "\n";
+    keyBindings << "moveDown= " << static_cast<char>(m_keyBindings.moveDown) << "\n";
+	keyBindings << "moveRight= " << static_cast<char>(m_keyBindings.moveRight) << "\n";
+	keyBindings << "reset= " << static_cast<char>(m_keyBindings.reset) << "\n";
+	keyBindings << "hint= " << static_cast<char>(m_keyBindings.hint) << "\n";
+	keyBindings << "openMenu= " << static_cast<char>(m_keyBindings.openMenu) << "\n";
+	keyBindings << "undo= " << static_cast<char>(m_keyBindings.undo) << "\n";
+	keyBindings << "routePreview= " << static_cast<char>(m_keyBindings.routePreview) << "\n";
+	keyBindings << "toggleVisibility= " << static_cast<char>(m_keyBindings.toggleVisibility) << "\n";
 }

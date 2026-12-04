@@ -1,0 +1,10 @@
+moveUp= W
+moveLeft= A
+moveDown= S
+moveRight= D
+reset= R
+hint= H
+openMenu= M
+undo= Z
+routePreview= P
+toggleVisibility= V
