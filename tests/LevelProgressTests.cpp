@@ -77,6 +77,29 @@ int main() {
     assert(!reopened.Load(file));
     assert(reopened.BestMoves(1, 99) == 3);
 
+    // Clearing progress must reset both the running game and the next launch.
+    assert(reopened.RecordCompletion(15, original, 12));
+    assert(reopened.Save(file));
+    Write(file + ".tmp", "stale temp");
+    Write(file + ".bak", "stale backup");
+    assert(reopened.DeleteSave(file));
+    assert(reopened.BestMoves(1, 99) == -1);
+    assert(reopened.BestMoves(15, original) == -1);
+    assert(!std::ifstream(file).good());
+    assert(!std::ifstream(file + ".tmp").good());
+    assert(!std::ifstream(file + ".bak").good());
+    LevelProgress fresh;
+    assert(!fresh.Load(file));
+    assert(fresh.BestMoves(1, original) == -1);
+    assert(fresh.DeleteSave(file));
+    assert(fresh.RecordCompletion(1, original, 4));
+    assert(fresh.Save(file));
+    LevelProgress afterReset;
+    assert(afterReset.Load(file));
+    assert(afterReset.BestMoves(1, original) == 4);
+    assert(afterReset.BestMoves(2, original) == -1);
+    assert(afterReset.BestMoves(15, original) == -1);
+
     // Real game integration: solve Level 1, record its exact move count,
     // then Undo and replay a move without changing the final rating.
     ObstacleSystem board;

@@ -21,6 +21,8 @@ public:
     // files leave existing progress untouched and return false.
     bool Load(const std::string& filename);
     bool Save(const std::string& filename) const;
+    // Delete persisted scores and clear in-memory records. Missing files are OK.
+    bool DeleteSave(const std::string& filename);
 
 private:
     struct Entry {

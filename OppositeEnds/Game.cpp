@@ -29,6 +29,7 @@ namespace {
     constexpr float kTutorialButtonHeight = 72.0f;
     constexpr int kTutorialCount = 6;
     constexpr int kCampaignLevelCount = 15;
+    constexpr const char* kScoreFile = "OppositeEnds_scores.txt";
     constexpr int kLevelSelectColumns = 5;
     constexpr float kLevelSelectWidth = 90.0f;
     constexpr float kLevelSelectHeight = 60.0f;
@@ -172,9 +173,9 @@ void CGame::Initialize() {
     const XMVECTORF32 background = { 0.05f, 0.06f, 0.10f, 1.0f };
     m_pRenderer->SetBgColor(background);
     LoadImages();
-    LoadLevelCompletion();
     LoadKeyBindings();
-    m_progress.Load("OppositeEnds_scores.txt");
+    m_progress.Load(kScoreFile);
+    LoadLevelCompletion();
     RefreshLevelUnlocks();
     m_levelLoaded = LoadLevel(1);
     m_bGameStarted = false;
@@ -232,7 +233,7 @@ void CGame::RefreshLevelUnlocks() {
     m_highestUnlockedLevel = 1;
     if (!ENFORCE_LEVEL_UNLOCKS) return;
 
-    const int count = static_cast<int>(g_numStarsPerLevel.size());
+    const int count = kCampaignLevelCount;
     const std::string prefixes[] = { "", "../", "../../", "../../../" };
     for (int level = 1; level < count; ++level) {
         std::ostringstream name;
@@ -249,7 +250,7 @@ void CGame::RefreshLevelUnlocks() {
 }
 
 bool CGame::IsLevelUnlocked(int level) const {
-    return level >= 1 && level <= static_cast<int>(g_numStarsPerLevel.size()) &&
+    return level >= 1 && level <= kCampaignLevelCount &&
         (!ENFORCE_LEVEL_UNLOCKS || level <= m_highestUnlockedLevel);
 }
 
@@ -302,35 +303,42 @@ bool CGame::LoadLevel(int number) {
     return false;
 }
 
-void CGame::SaveLevelCompletion(int level) {
-    std::ofstream saveFile("SaveData\\saveData.txt");
-    saveFile << "starsPerLevel= { ";
-    for (int i = 0; i < 7; ++i) {
-        if (i != 6) {
-            saveFile << g_numStarsPerLevel.at(i) << " ";
-        }
-        else {
-            saveFile << g_numStarsPerLevel.at(i) << " }\n";
+// Derive displayed stars from the same records that control unlocks.
+void CGame::LoadLevelCompletion() {
+    g_numStarsPerLevel.assign(kCampaignLevelCount, 0);
+    const std::string prefixes[] = { "", "../", "../../", "../../../" };
+    for (int level = 1; level <= kCampaignLevelCount; ++level) {
+        std::ostringstream name;
+        name << "Levels/level" << std::setfill('0') << std::setw(2) << level << ".txt";
+        for (const auto& prefix : prefixes) {
+            const std::string path = prefix + name.str();
+            const auto fingerprint = LevelProgress::FingerprintFile(path);
+            if (fingerprint == 0) continue;
+            const int best = m_progress.BestMoves(level, fingerprint);
+            if (best >= 0) {
+                ObstacleSystem board;
+                if (board.LoadFromFile(path)) {
+                    const auto par = PuzzleSolver::Solve(board, 20000);
+                    if (par.status == PuzzleSolver::Status::Solved)
+                        g_numStarsPerLevel[level - 1] = LevelProgress::StarsFor(
+                            best, static_cast<int>(par.moves.size()));
+                }
+            }
+            break;
         }
     }
 }
 
-bool CGame::LoadLevelCompletion() {
-    std::ifstream saveFile("SaveData\\saveData.txt");
-    if (!saveFile.is_open()) { return false; }
-
-    for (int i = 0; i < 7; ++i) {
-        std::string temp;
-        saveFile >> temp;
-
-        if (temp == "starsPerLevel=" || temp == "{" || temp == "}") {
-            --i;
-        }
-        else if (temp == "0" || temp == "1" || temp == "2" || temp == "3") {
-            g_numStarsPerLevel.at(i) = std::stoi(temp);
-        }
+bool CGame::ResetSaveData() {
+    if (!m_progress.DeleteSave(kScoreFile)) {
+        m_saveDataStatus = "Could not delete save data.";
+        return false;
     }
-
+    // The legacy stars file is no longer read. Key bindings are untouched.
+    std::remove("SaveData\\saveData.txt");
+    g_numStarsPerLevel.assign(kCampaignLevelCount, 0);
+    RefreshLevelUnlocks();
+    m_saveDataStatus = "Save data deleted.";
     return true;
 }
 
@@ -535,15 +543,7 @@ void CGame::KeyboardHandler() {
                 kSettingsButtonHeight)) {
                 m_audio.Play(AudioEffect::Click);
 
-                const int status = std::remove("CompletedLevels\\saveData.txt");
-                if (status == 0) {
-                    m_saveDataStatus = "Save data deleted.";
-                }
-                else {
-                    m_saveDataStatus = "No save data found.";
-                }
-
-                g_numStarsPerLevel = { 0, 0, 0, 0, 0, 0, 0 };
+                ResetSaveData();
             }
             else if (click && MouseOverRect(
                 kSettingsButtonX,
@@ -797,17 +797,30 @@ bool CGame::HandleSettingsInput(bool click) {
         m_audio.Play(AudioEffect::Click);
         return true;
     }
-    if (click && MouseOverRect(360, 405, 342, 70)) {
+    if (click && MouseOverRect(kSettingsButtonX, kSettingsFogY, kSettingsButtonWidth, 70)) {
         m_visibilityEnabled = !m_visibilityEnabled;
         m_audio.Play(AudioEffect::Click);
     }
-    else if (click && MouseOverRect(360, 315, 342, 70)) {
+    else if (click && MouseOverRect(kSettingsButtonX, kSettingsMusicY, kSettingsButtonWidth, 70)) {
         m_audio.SetMusicEnabled(!m_audio.MusicEnabled());
         m_audio.Play(AudioEffect::Click);
     }
-    else if (click && MouseOverRect(360, 225, 342, 70)) {
+    else if (click && MouseOverRect(kSettingsButtonX, kSettingsEffectsY, kSettingsButtonWidth, 70)) {
         m_audio.SetEffectsEnabled(!m_audio.EffectsEnabled());
         m_audio.Play(AudioEffect::Click);
+    }
+    else if (click && MouseOverRect(kSettingsButtonX, kSettingsDeleteSaveY,
+        kSettingsButtonWidth, kSettingsButtonHeight)) {
+        m_audio.Play(AudioEffect::Click);
+        if (ResetSaveData()) {
+            // Do not resume a higher level after erasing campaign progress.
+            m_pausePage = PausePage::None;
+            m_bGameStarted = false;
+            m_bGameWon = false;
+            m_bGameLost = false;
+            m_allLevelsComplete = false;
+            m_menuPage = MenuPage::Settings;
+        }
     }
     return false;
 }
@@ -1830,13 +1843,12 @@ void CGame::GameWon() {
     m_winNewBest = m_progress.RecordCompletion(
         m_levelNumber, m_levelFingerprint, m_obstacles.MoveCount());
     m_scoreSaveFailed = m_levelFingerprint == 0 ||
-        !m_progress.Save("OppositeEnds_scores.txt");
+        !m_progress.Save(kScoreFile);
     RefreshLevelUnlocks();
 
 	// Update the global star count if the player earned more stars than before.
     if (m_winStars > g_numStarsPerLevel.at(m_levelNumber - 1)) {
         g_numStarsPerLevel.at(m_levelNumber - 1) = m_winStars;
-        SaveLevelCompletion(m_levelNumber);
 	}
 }
 

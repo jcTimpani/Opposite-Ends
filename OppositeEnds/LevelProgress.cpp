@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cerrno>
 #include <fstream>
 #include <iterator>
 #include <sstream>
@@ -115,4 +116,16 @@ bool LevelProgress::Save(const std::string& filename) const {
     }
     std::rename(backup.c_str(), filename.c_str());
     return false;
+}
+
+
+bool LevelProgress::DeleteSave(const std::string& filename) {
+    const auto removeIfPresent = [](const std::string& path) {
+        return std::remove(path.c_str()) == 0 || errno == ENOENT;
+    };
+    if (!removeIfPresent(filename + ".tmp") ||
+        !removeIfPresent(filename + ".bak") ||
+        !removeIfPresent(filename)) return false;
+    m_entries.clear();
+    return true;
 }

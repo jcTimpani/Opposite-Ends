@@ -169,8 +169,8 @@ private:
     // =========================
     bool LoadLevel(int number);
 
-    void SaveLevelCompletion(int level);
-    bool LoadLevelCompletion();
+    void LoadLevelCompletion();
+    bool ResetSaveData();
 
     Vector2 CellCenter(int row, int col) const;
 
