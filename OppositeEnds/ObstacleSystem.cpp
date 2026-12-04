@@ -417,7 +417,9 @@ bool ObstacleSystem::TryMoveInternal(int rowDelta, int colDelta, bool recordHist
         opposite.allowed = false;
     // characters will overlap only when entering the shared goal together
     if (SamePosition(opposite.destination, primary.destination) && IsSharedGoal(primary.destination) && IsSharedGoal(opposite.destination))
+    {
         opposite.allowed = true; primary.allowed = true;
+    }
     if (!primary.allowed && !opposite.allowed) return false;
 
     if (recordHistory) m_history.push_back({ m_primary, m_opposite, m_crates });
