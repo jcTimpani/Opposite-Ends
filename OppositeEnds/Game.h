@@ -162,6 +162,8 @@ private:
 
     int m_minimumMoves = -1;
 
+    std::string m_saveDataStatus;
+
     // =========================
     // Level Management
     // =========================
@@ -236,6 +238,11 @@ private:
         unsigned short undo = 'Z';
         unsigned short routePreview = 'P';
         unsigned short toggleVisibility = 'V';
+
+        unsigned short confirm = VK_RETURN;
+        unsigned short back = VK_ESCAPE;
+        unsigned short toggleControls = VK_TAB;
+        unsigned short levelSelect = 'L';
     };
 
     KeyBindings m_keyBindings;

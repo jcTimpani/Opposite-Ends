@@ -34,6 +34,24 @@ namespace {
     constexpr float kLevelSelectHeight = 60.0f;
     constexpr float kLevelSelectBackY = 90.0f;
 
+    // Settings menu geometry shared by rendering and mouse hit testing.
+    constexpr float kSettingsButtonX = 360.0f;
+    constexpr float kSettingsButtonWidth = 342.0f;
+    constexpr float kSettingsButtonHeight = 76.0f;
+    constexpr float kSettingsRebindY = 315.0f;
+    constexpr float kSettingsDeleteSaveY = 225.0f;
+    constexpr float kSettingsFogY = 570.0f;
+    constexpr float kSettingsMusicY = 480.0f;
+    constexpr float kSettingsEffectsY = 400.0f;
+    constexpr float kSettingsBackY = 115.0f;
+    constexpr float kSettingsBackWidth = 260.0f;
+    constexpr float kSettingsBackHeight = 70.0f;
+
+    // Rebinding menu back-button geometry.
+    constexpr float kRebindingBackY = 125.0f;
+    constexpr float kRebindingBackWidth = 260.0f;
+    constexpr float kRebindingBackHeight = 72.0f;
+
     // Use the same positions for rendering and mouse hit testing.
     Vector2 LevelSelectPosition(int level) {
         const int index = level - 1;
@@ -376,10 +394,10 @@ void CGame::KeyboardHandler() {
 
     if (m_bGameWon) {
         const bool click = m_pKeyboard->TriggerDown(VK_LBUTTON);
-        const bool retry = m_pKeyboard->TriggerDown('R') ||
+        const bool retry = m_pKeyboard->TriggerDown(m_keyBindings.reset) ||
             (click && MouseOverRect(kVictoryRetryX, kVictorySecondaryY,
                 kVictorySecondaryWidth, kVictorySecondaryHeight));
-        const bool select = m_pKeyboard->TriggerDown('L') ||
+        const bool select = m_pKeyboard->TriggerDown(m_keyBindings.openMenu) ||
             (click && MouseOverRect(kVictorySelectX, kVictorySecondaryY,
                 kVictorySecondaryWidth, kVictorySecondaryHeight));
         const bool next = m_pKeyboard->TriggerDown(VK_RETURN) ||
@@ -423,13 +441,13 @@ void CGame::KeyboardHandler() {
 
     if (m_bGameLost) {
         const bool click = m_pKeyboard->TriggerDown(VK_LBUTTON);
-        const bool retry = m_pKeyboard->TriggerDown('R') ||
+        const bool retry = m_pKeyboard->TriggerDown(m_keyBindings.reset) ||
             m_pKeyboard->TriggerDown(VK_RETURN) ||
             (click && MouseOverRect(kVictoryNextX, kVictoryNextY,
                 kVictoryNextWidth, kVictoryNextHeight));
         const bool menu = click && MouseOverRect(kVictoryRetryX, kVictorySecondaryY,
                 kVictorySecondaryWidth, kVictorySecondaryHeight);
-        const bool select = m_pKeyboard->TriggerDown('L') ||
+        const bool select = m_pKeyboard->TriggerDown(m_keyBindings.openMenu) ||
             (click && MouseOverRect(kVictorySelectX, kVictorySecondaryY,
                 kVictorySecondaryWidth, kVictorySecondaryHeight));
 
@@ -502,15 +520,22 @@ void CGame::KeyboardHandler() {
             }
         }
         else if (m_menuPage == MenuPage::Settings) {
-            if (click && MouseOverRect(360, 402, 342, 76)) {
+            if (click && MouseOverRect(
+                kSettingsButtonX,
+                kSettingsRebindY,
+                kSettingsButtonWidth,
+                kSettingsButtonHeight)) {
+                m_audio.Play(AudioEffect::Click);
                 m_menuPage = MenuPage::Rebinding;
             }
-            if (click && MouseOverRect(360, 325, 342, 76))
-                m_showControls = !m_showControls;
-            // option to delete save data
-            if (click && MouseOverRect(360, 250, 342, 76)) {
-                int status = std::remove("CompletedLevels\\saveData.txt");
+            else if (click && MouseOverRect(
+                kSettingsButtonX,
+                kSettingsDeleteSaveY,
+                kSettingsButtonWidth,
+                kSettingsButtonHeight)) {
+                m_audio.Play(AudioEffect::Click);
 
+                const int status = std::remove("CompletedLevels\\saveData.txt");
                 if (status == 0) {
                     m_saveDataStatus = "Save data deleted.";
                 }
@@ -520,40 +545,100 @@ void CGame::KeyboardHandler() {
 
                 g_numStarsPerLevel = { 0, 0, 0, 0, 0, 0, 0 };
             }
-            else if (click && MouseOverRect(360, 150, 260, 72))
+            else if (click && MouseOverRect(
+                kSettingsButtonX,
+                kSettingsFogY,
+                kSettingsButtonWidth,
+                70.0f)) {
+                m_audio.Play(AudioEffect::Click);
+                m_visibilityEnabled = !m_visibilityEnabled;
+            }
+            else if (click && MouseOverRect(
+                kSettingsButtonX,
+                kSettingsMusicY,
+                kSettingsButtonWidth,
+                70.0f)) {
+                m_audio.SetMusicEnabled(!m_audio.MusicEnabled());
+                if (m_audio.EffectsEnabled()) {
+                    m_audio.Play(AudioEffect::Click);
+                }
+            }
+            else if (click && MouseOverRect(
+                kSettingsButtonX,
+                kSettingsEffectsY,
+                kSettingsButtonWidth,
+                70.0f)) {
+                const bool enabled = !m_audio.EffectsEnabled();
+                m_audio.SetEffectsEnabled(enabled);
+                if (enabled) {
+                    m_audio.Play(AudioEffect::Click);
+                }
+            }
+            else if (click && MouseOverRect(
+                kSettingsButtonX,
+                kSettingsBackY,
+                kSettingsBackWidth,
+                kSettingsBackHeight)) {
+                m_audio.Play(AudioEffect::Click);
                 m_menuPage = MenuPage::Main;
+            }
         }
         else if (m_menuPage == MenuPage::Rebinding) {
-            if (click && MouseOverRect(360, 150, 260, 72)) {
+            if (click && MouseOverRect(
+                kSettingsButtonX,
+                kRebindingBackY,
+                kRebindingBackWidth,
+                kRebindingBackHeight)) {
+                m_audio.Play(AudioEffect::Click);
                 m_menuPage = MenuPage::Settings;
                 m_rebindingReady = false;
                 m_activeRebinding = nullptr;
             }
             else {
-
-                if (click && MouseOverRect(150, 600, 150, 72))
+                if (click && MouseOverRect(150, 600, 150, 72)) {
+                    m_audio.Play(AudioEffect::Click);
                     m_activeRebinding = &m_keyBindings.moveUp;
-                if (click && MouseOverRect(360, 600, 150, 72))
+                }
+                else if (click && MouseOverRect(360, 600, 150, 72)) {
+                    m_audio.Play(AudioEffect::Click);
                     m_activeRebinding = &m_keyBindings.moveDown;
-                if (click && MouseOverRect(560, 600, 150, 72))
+                }
+                else if (click && MouseOverRect(560, 600, 150, 72)) {
+                    m_audio.Play(AudioEffect::Click);
                     m_activeRebinding = &m_keyBindings.moveLeft;
-                if (click && MouseOverRect(150, 500, 150, 72))
+                }
+                else if (click && MouseOverRect(150, 500, 150, 72)) {
+                    m_audio.Play(AudioEffect::Click);
                     m_activeRebinding = &m_keyBindings.moveRight;
-                if (click && MouseOverRect(360, 500, 150, 72))
+                }
+                else if (click && MouseOverRect(360, 500, 150, 72)) {
+                    m_audio.Play(AudioEffect::Click);
                     m_activeRebinding = &m_keyBindings.reset;
-                if (click && MouseOverRect(560, 500, 150, 72))
+                }
+                else if (click && MouseOverRect(560, 500, 150, 72)) {
                     m_activeRebinding = &m_keyBindings.hint;
-                if (click && MouseOverRect(150, 400, 150, 72))
+                    m_audio.Play(AudioEffect::Click);
+                }
+                else if (click && MouseOverRect(150, 400, 150, 72)) {
+                    m_audio.Play(AudioEffect::Click);
                     m_activeRebinding = &m_keyBindings.openMenu;
-                if (click && MouseOverRect(360, 400, 150, 72))
+                }
+                else if (click && MouseOverRect(360, 400, 150, 72)) {
+                    m_audio.Play(AudioEffect::Click);
                     m_activeRebinding = &m_keyBindings.undo;
-                if (click && MouseOverRect(560, 400, 150, 72))
+                }
+                else if (click && MouseOverRect(560, 400, 150, 72)) {
+                    m_audio.Play(AudioEffect::Click);
                     m_activeRebinding = &m_keyBindings.routePreview;
-                if (click && MouseOverRect(360, 305, 150, 72))
+                }
+                else if (click && MouseOverRect(360, 305, 150, 72)) {
+                    m_audio.Play(AudioEffect::Click);
                     m_activeRebinding = &m_keyBindings.toggleVisibility;
+                }
 
-                if (m_activeRebinding != nullptr)
+                if (m_activeRebinding != nullptr) {
                     ProcessRebinding(*m_activeRebinding);
+                }
             }
         }
         else if (m_menuPage == MenuPage::LevelSelect && click) {
@@ -598,7 +683,7 @@ void CGame::KeyboardHandler() {
         return;
     }
 
-    if (m_pKeyboard->TriggerDown('R')) {
+    if (m_pKeyboard->TriggerDown(m_keyBindings.reset)) {
         m_audio.Play(AudioEffect::Reset);
         m_obstacles.Reset();
         m_exploration.Reset(m_obstacles);
@@ -937,20 +1022,7 @@ void CGame::DrawStartScreen() {
         DrawMenuButton("BACK", 360, 115, 260, 72, 328);
     }
     else if (m_menuPage == MenuPage::Settings) {
-        m_pRenderer->DrawScreenText("SETTINGS", Vector2(290, 110), Colors::Cyan);
-        m_pRenderer->DrawScreenText("GAMEPLAY OPTIONS", Vector2(242, 230), Colors::White);
-
-        DrawMenuButton("REBIND CONTROLS", 360, 402, 342, 76, 270);
-
-        DrawMenuButton(m_showControls ? "CONTROLS: ON" : "CONTROLS: OFF",
-            360, 325, 342, 76, 270);
-
-        DrawMenuButton("DELETE SAVE DATA", 360, 250, 342, 76, 270);
-        if (!m_saveDataStatus.empty()) {
-            m_pRenderer->DrawScreenText(m_saveDataStatus.c_str(), Vector2(260, 525), Colors::White);
-        }
-
-        DrawMenuButton("BACK", 360, 125, 260, 72, 328);
+        DrawSettingsScreen();
     }
     else if (m_menuPage == MenuPage::Rebinding) {
 
@@ -998,18 +1070,51 @@ void CGame::DrawStartScreen() {
 // All UI drawing happens inside RenderFrame's BeginFrame/EndFrame pair.
 void CGame::DrawSettingsScreen() {
     const auto text = [this](const char* label, float y, bool accent) {
-        m_pRenderer->DrawScreenText(label, Vector2(CenteredTextX(label, 360), y),
+        m_pRenderer->DrawScreenText(label,
+            Vector2(CenteredTextX(label, 360), y),
             accent ? Colors::Cyan : Colors::White);
-    };
-    const auto button = [this](const char* label, float y, float width) {
-        DrawMenuButton(label, 360, y, width, 70, CenteredTextX(label, 360));
-    };
-    text("SETTINGS", 110, true);
-    text("GAMEPLAY AND AUDIO", 230, false);
-    button(m_visibilityEnabled ? "FOG: ON" : "FOG: OFF", 405, 342);
-    button(m_audio.MusicEnabled() ? "MUSIC: ON" : "MUSIC: OFF", 315, 342);
-    button(m_audio.EffectsEnabled() ? "SFX: ON" : "SFX: OFF", 225, 342);
-    button("BACK", 115, 260);
+        };
+
+    const auto button = [this](const char* label, float y, float width,
+        float height = 70.0f) {
+            DrawMenuButton(label, 360, y, width, height,
+                CenteredTextX(label, 360));
+        };
+
+    text("SETTINGS", 60, true);
+
+    button("REBIND CONTROLS",
+        kSettingsRebindY,
+        kSettingsButtonWidth,
+        kSettingsButtonHeight);
+
+    button("DELETE SAVE DATA",
+        kSettingsDeleteSaveY,
+        kSettingsButtonWidth,
+        kSettingsButtonHeight);
+
+    if (!m_saveDataStatus.empty()) {
+        m_pRenderer->DrawScreenText(
+            m_saveDataStatus.c_str(),
+            Vector2(260, 525),
+            Colors::White);
+    }
+
+    button(m_visibilityEnabled ? "FOG: ON" : "FOG: OFF",
+        kSettingsFogY,
+        kSettingsButtonWidth);
+
+    button(m_audio.MusicEnabled() ? "MUSIC: ON" : "MUSIC: OFF",
+        kSettingsMusicY,
+        kSettingsButtonWidth);
+
+    button(m_audio.EffectsEnabled() ? "SFX: ON" : "SFX: OFF",
+        kSettingsEffectsY,
+        kSettingsButtonWidth);
+
+    button("BACK",
+        kSettingsBackY,
+        kSettingsBackWidth);
 }
 
 void CGame::DrawPauseScreen() {
@@ -1858,68 +1963,59 @@ bool CGame::LoadKeyBindings() {
     std::ifstream keyBindings("SaveData\\keyBindings.txt");
     if (!keyBindings.is_open()) { return false; }
 
+    const auto readBinding = [](const std::string& value) {
+        if (value.empty()) return static_cast<unsigned short>(0);
+        bool numeric = true;
+        for (const char character : value) {
+            if (character < '0' || character > '9') {
+                numeric = false;
+                break;
+            }
+        }
+        return numeric ? static_cast<unsigned short>(std::stoi(value)) :
+            static_cast<unsigned short>(value[0]);
+    };
+
     while (true) {
-        std::string temp;
-        keyBindings >> temp;
+        std::string name;
+        std::string value;
+        keyBindings >> name >> value;
+        if (!keyBindings) break;
 
-        if (temp == "moveUp=") {
-			keyBindings >> temp;
-			m_keyBindings.moveUp = static_cast<unsigned short>(temp[0]);
-        }
-        if (temp == "moveLeft=") {
-            keyBindings >> temp;
-            m_keyBindings.moveLeft = static_cast<unsigned short>(temp[0]);
-		}
-        if (temp == "moveDown=") {
-            keyBindings >> temp;
-            m_keyBindings.moveDown = static_cast<unsigned short>(temp[0]);
-        }
-        if (temp == "moveRight=") {
-            keyBindings >> temp;
-            m_keyBindings.moveRight = static_cast<unsigned short>(temp[0]);
-        }
-        if (temp == "reset=") {
-            keyBindings >> temp;
-            m_keyBindings.reset = static_cast<unsigned short>(temp[0]);
-        }
-        if (temp == "hint=") {
-            keyBindings >> temp;
-            m_keyBindings.hint = static_cast<unsigned short>(temp[0]);
-        }
-        if (temp == "openMenu=") {
-            keyBindings >> temp;
-            m_keyBindings.openMenu = static_cast<unsigned short>(temp[0]);
-        }
-        if (temp == "undo=") {
-            keyBindings >> temp;
-            m_keyBindings.undo = static_cast<unsigned short>(temp[0]);
-        }
-        if (temp == "routePreview=") {
-            keyBindings >> temp;
-            m_keyBindings.routePreview = static_cast<unsigned short>(temp[0]);
-        }
-        if (temp == "toggleVisibility=") {
-            keyBindings >> temp;
-            m_keyBindings.toggleVisibility = static_cast<unsigned short>(temp[0]);
-        }
-        if (keyBindings.eof()) {
-            break;
-        }
-
+        if (name == "moveUp=") m_keyBindings.moveUp = readBinding(value);
+        else if (name == "moveLeft=") m_keyBindings.moveLeft = readBinding(value);
+        else if (name == "moveDown=") m_keyBindings.moveDown = readBinding(value);
+        else if (name == "moveRight=") m_keyBindings.moveRight = readBinding(value);
+        else if (name == "reset=") m_keyBindings.reset = readBinding(value);
+        else if (name == "hint=") m_keyBindings.hint = readBinding(value);
+        else if (name == "openMenu=") m_keyBindings.openMenu = readBinding(value);
+        else if (name == "undo=") m_keyBindings.undo = readBinding(value);
+        else if (name == "routePreview=") m_keyBindings.routePreview = readBinding(value);
+        else if (name == "toggleVisibility=") m_keyBindings.toggleVisibility = readBinding(value);
+        else if (name == "confirm=") m_keyBindings.confirm = readBinding(value);
+        else if (name == "back=") m_keyBindings.back = readBinding(value);
+        else if (name == "toggleControls=") m_keyBindings.toggleControls = readBinding(value);
+        else if (name == "levelSelect=") m_keyBindings.levelSelect = readBinding(value);
     }
+
+    return true;
 }
 
 void CGame::SaveKeyBindings() {
     std::ofstream keyBindings("SaveData\\keyBindings.txt");
 
-	keyBindings << "moveUp= " << static_cast<char>(m_keyBindings.moveUp) << "\n";
-	keyBindings << "moveLeft= " << static_cast<char>(m_keyBindings.moveLeft) << "\n";
-    keyBindings << "moveDown= " << static_cast<char>(m_keyBindings.moveDown) << "\n";
-	keyBindings << "moveRight= " << static_cast<char>(m_keyBindings.moveRight) << "\n";
-	keyBindings << "reset= " << static_cast<char>(m_keyBindings.reset) << "\n";
-	keyBindings << "hint= " << static_cast<char>(m_keyBindings.hint) << "\n";
-	keyBindings << "openMenu= " << static_cast<char>(m_keyBindings.openMenu) << "\n";
-	keyBindings << "undo= " << static_cast<char>(m_keyBindings.undo) << "\n";
-	keyBindings << "routePreview= " << static_cast<char>(m_keyBindings.routePreview) << "\n";
-	keyBindings << "toggleVisibility= " << static_cast<char>(m_keyBindings.toggleVisibility) << "\n";
+    keyBindings << "moveUp= " << m_keyBindings.moveUp << "\n";
+    keyBindings << "moveLeft= " << m_keyBindings.moveLeft << "\n";
+    keyBindings << "moveDown= " << m_keyBindings.moveDown << "\n";
+    keyBindings << "moveRight= " << m_keyBindings.moveRight << "\n";
+    keyBindings << "reset= " << m_keyBindings.reset << "\n";
+    keyBindings << "hint= " << m_keyBindings.hint << "\n";
+    keyBindings << "openMenu= " << m_keyBindings.openMenu << "\n";
+    keyBindings << "undo= " << m_keyBindings.undo << "\n";
+    keyBindings << "routePreview= " << m_keyBindings.routePreview << "\n";
+    keyBindings << "toggleVisibility= " << m_keyBindings.toggleVisibility << "\n";
+    keyBindings << "confirm= " << m_keyBindings.confirm << "\n";
+    keyBindings << "back= " << m_keyBindings.back << "\n";
+    keyBindings << "toggleControls= " << m_keyBindings.toggleControls << "\n";
+    keyBindings << "levelSelect= " << m_keyBindings.levelSelect << "\n";
 }
