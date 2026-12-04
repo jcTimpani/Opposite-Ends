@@ -158,6 +158,41 @@ namespace {
             "If the exit is blocked, movement is normal.",
             "Crates can teleport when pushed into a portal." } }
     };
+
+	// Return a readable name for a virtual-key code
+    std::string KeyDisplayName(unsigned short key) {
+        switch (key) {
+        case VK_UP:
+            return "UP ARROW";
+        case VK_DOWN:
+            return "DOWN ARROW";
+        case VK_LEFT:
+            return "LEFT ARROW";
+        case VK_RIGHT:
+            return "RIGHT ARROW";
+        case VK_ESCAPE:
+            return "ESCAPE";
+        case VK_RETURN:
+            return "ENTER";
+        case VK_SPACE:
+            return "SPACE";
+        case VK_TAB:
+            return "TAB";
+        }
+        if (key >= 'A' && key <= 'Z')
+            return std::string(1, static_cast<char>(key));
+
+        char keyName[64]{};
+        const UINT scanCode = MapVirtualKeyA(key, MAPVK_VK_TO_VSC);
+
+        if (scanCode != 0 &&
+            GetKeyNameTextA(static_cast<LONG>(scanCode) << 16,
+                keyName, sizeof(keyName))) {
+            return keyName;
+        }
+
+        return "UNKNOWN KEY";
+    }
 }
 
 std::vector<int> g_numStarsPerLevel(kCampaignLevelCount, 0);
@@ -1066,8 +1101,12 @@ void CGame::DrawStartScreen() {
             m_pRenderer->DrawScreenText(message.c_str(), Vector2(180, 475), Colors::White);
             m_pRenderer->DrawScreenText("Pess BACK to cancel rebinding", Vector2(180, 520), Colors::White);
         }
+        else if (!m_rebindingStatus.empty()) {
+            m_pRenderer->DrawScreenText(m_rebindingStatus.c_str(), Vector2(180, 475), Colors::Cyan);
+        }
 
         if (m_isDefaultBindings) {
+            m_rebindingStatus.clear();
             m_pRenderer->DrawScreenText("Default key bindings restored", Vector2(180, 475), Colors::Cyan);
 		}
 
@@ -1908,7 +1947,10 @@ void CGame::ProcessRebinding(unsigned short& keyBinding) {
 
             if (!IsKeyAlreadyBound(newBinding) ||
                 newBinding == keyBinding) {
+				std::string action = GetRebindingName();
+
                 keyBinding = newBinding;
+                m_rebindingStatus = action + " rebound to: " + KeyDisplayName(newBinding);
                 CancelRebinding();
             }
 

@@ -249,6 +249,7 @@ private:
     bool m_rebindingReady = false;
     unsigned short* m_activeRebinding = nullptr;
     bool m_isDefaultBindings = false;
+    std::string m_rebindingStatus;
 
     const char* GetRebindingName() const;
 
