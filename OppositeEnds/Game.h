@@ -207,8 +207,8 @@ private:
     void CancelRebinding();
     bool IsKeyAlreadyBound(unsigned short k) const;
 
-    void LoadKeyBindings();
-    void SaveKeyBindings() const;
+    bool LoadKeyBindings();
+    void SaveKeyBindings();
 
     // =========================
     // Win and Lose Conditions
