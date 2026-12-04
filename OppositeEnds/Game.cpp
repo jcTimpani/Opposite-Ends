@@ -792,6 +792,10 @@ void CGame::KeyboardHandler() {
         m_primarySprite = eSprite::PrimaryCharaRight;
         m_oppositeSprite = eSprite::OppositeCharaLeft;
     }
+
+    if (m_bGameStarted && m_pKeyboard->TriggerDown(m_keyBindings.toggleVisibility)) {
+        m_visibilityEnabled = !m_visibilityEnabled;
+    }
 }
 
 // Shared settings controls: returns true only when the user requests Back.
