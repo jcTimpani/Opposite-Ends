@@ -129,6 +129,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="AudioManager.cpp" />
     <ClCompile Include="Game.cpp" />
     <ClCompile Include="ObstacleSystem.cpp" />
     <ClCompile Include="PuzzleSolver.cpp" />
@@ -140,6 +141,7 @@
     <ClCompile Include="Main.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="AudioManager.h" />
     <ClInclude Include="Game.h" />
     <ClInclude Include="ObstacleSystem.h" />
     <ClInclude Include="PuzzleSolver.h" />

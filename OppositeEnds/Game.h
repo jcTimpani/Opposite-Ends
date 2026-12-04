@@ -10,6 +10,7 @@
 #include "ExplorationMap.h"
 #include "MovePreview.h"
 #include "RoutePreview.h"
+#include "AudioManager.h"
 
 #include <chrono>
 #include <cstdint>
@@ -28,6 +29,7 @@ private:
     // Renderer
     // =========================
     LSpriteRenderer* m_pRenderer = nullptr;
+    AudioManager m_audio;
 
     // =========================
     // Game State
@@ -40,6 +42,12 @@ private:
 
     int m_levelNumber = 1;
 
+    // Set true for sequential campaign progression; false for level testing.
+    static constexpr bool ENFORCE_LEVEL_UNLOCKS = true;
+    int m_highestUnlockedLevel = 1;
+    void RefreshLevelUnlocks();
+    bool IsLevelUnlocked(int level) const;
+
     std::string m_levelError;
     std::string m_hintText;
 
@@ -49,6 +57,7 @@ private:
     std::uint64_t m_levelFingerprint = 0;
     int m_levelPar = -1;
     int m_winStars = 0;
+    bool m_winNewBest = false;
     bool m_scoreSaveFailed = false;
 
     std::chrono::steady_clock::time_point
@@ -77,9 +86,15 @@ private:
 
     MenuPage m_menuPage = MenuPage::Main;
 
-    std::string m_saveDataStatus;
-    bool m_showControls = true;
-    bool m_visibilityEnabled = true; // V toggles flashlight fog without changing puzzle rules.
+    enum class PausePage { None, Main, Settings };
+    PausePage m_pausePage = PausePage::None;
+    bool m_showControls = false; // The shortcuts panel starts collapsed.
+    bool m_visibilityEnabled = true; // Changed from the settings page.
+    void HandlePauseInput();
+    bool HandleSettingsInput(bool click);
+    void DrawPauseScreen();
+    void DrawSettingsScreen();
+    void DrawShortcutsPanel();
     ExplorationMap m_exploration;
     char m_previewDirection = '\0'; // Solver's first move, never played automatically.
     std::vector<RoutePreview::Step> m_routeSteps; // Four-step read-only ghost trail.
@@ -87,6 +102,11 @@ private:
     void ClearRoutePreview();
 
     void DrawStartScreen();
+    void DrawVictoryScreen();
+    void DrawFailureScreen();
+    void DrawLevelTutorial();
+    bool m_showLevelTutorial = false;
+    bool m_tutorialSeen[6]{}; // Acknowledge each lesson once per game session.
 
     bool MouseOverRect(
         float x,
@@ -101,7 +121,8 @@ private:
         float y,
         float width,
         float height,
-        float textX
+        float textX,
+        bool enabled = true
     );
 
     // =========================
@@ -110,6 +131,25 @@ private:
     using GridPosition = ObstacleSystem::Position;
 
     ObstacleSystem m_obstacles;
+
+    // Rendering-only death effect; board state and score stay unchanged.
+    std::chrono::steady_clock::time_point m_deathAnimationStart{};
+    float m_deathShakeX = 0.0f;
+    float m_deathShakeY = 0.0f;
+    float DeathAnimationProgress() const;
+    bool IsDeathAnimating() const;
+    bool HasAstronautDied(const GridPosition& position) const;
+    void DrawDeathParticles(float progress);
+
+    // Rendering-only movement; the puzzle board still updates atomically.
+    GridPosition m_primaryAnimationFrom{0, 0};
+    GridPosition m_oppositeAnimationFrom{0, 0};
+    std::chrono::steady_clock::time_point m_moveAnimationStart{};
+    std::chrono::milliseconds m_moveAnimationDuration{0};
+    bool IsMoveAnimating() const;
+    void BeginMoveAnimation(GridPosition primaryFrom, GridPosition oppositeFrom);
+    Vector2 AnimatedCharacterPosition(const GridPosition& from,
+        const GridPosition& to) const;
 
     std::vector<std::pair<eSprite, eSprite>>
         m_facingHistory;
@@ -139,6 +179,7 @@ private:
 
     void RenderFrame();
 
+    void DrawStarfield(bool showGradient);
     void DrawGameGrid();
     void DrawVisibilityOverlay();
     void DrawHintGhosts();
@@ -153,7 +194,7 @@ private:
 
     void DrawCharacter(
         eSprite sprite,
-        const GridPosition& position
+        const Vector2& position
     );
 
     void DrawCrate(int row, int col);
