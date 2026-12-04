@@ -128,7 +128,7 @@ namespace {
     // Matched to Levels/level01.txt through level06.txt.
     constexpr LevelTutorial kTutorials[kTutorialCount] = {
         { "OPPOSITE MOVEMENT", {
-            "Use WASD or arrow keys to move red.",
+            "Use WASD to move red.",
             "Blue moves in the opposite direction.",
             "Both astronauts must reach their own goals.",
             nullptr } },
@@ -1026,7 +1026,7 @@ void CGame::DrawStartScreen() {
     }
     else if (m_menuPage == MenuPage::HowToPlay) {
         m_pRenderer->DrawScreenText("HOW TO PLAY", Vector2(260, 110), Colors::Cyan);
-        m_pRenderer->DrawScreenText("Move red: WASD or arrow keys", Vector2(80, 195), Colors::White);
+        m_pRenderer->DrawScreenText("Move red: WASD", Vector2(80, 195), Colors::White);
         m_pRenderer->DrawScreenText("Blue moves in the opposite direction", Vector2(80, 245), Colors::White);
         m_pRenderer->DrawScreenText("Guide both astronauts to their goals", Vector2(80, 295), Colors::White);
         m_pRenderer->DrawScreenText("Push crates onto pressure plates", Vector2(80, 345), Colors::White);
