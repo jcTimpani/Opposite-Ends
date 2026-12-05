@@ -1,7 +1,6 @@
 # Opposite Ends
 
-Opposite Ends is a 2D puzzle game developed for CSCE 4210
-(Game Programming) at the University of North Texas.
+Opposite Ends is a 2D puzzle game 
 
 ## About the Game
 
@@ -41,8 +40,3 @@ See [AUDIO.md](AUDIO.md) for audio setup and customization.
 - John Caleb 
 - Nicholas
 - Siddartha 
-
-## University
-
-University of North Texas  
-CSCE 4210 - Fall 2026
