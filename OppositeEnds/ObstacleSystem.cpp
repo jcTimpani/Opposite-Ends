@@ -157,11 +157,11 @@ bool ObstacleSystem::IsPortalDestination(const Position& pos) const {
 }
 
 bool ObstacleSystem::IsPrimaryGoal(const Position& pos) const {
-    return SamePosition(pos, m_primaryGoal);
+    return !m_isSharedGoal && SamePosition(pos, m_primaryGoal);
 }
 
 bool ObstacleSystem::IsOppositeGoal(const Position& pos) const {
-    return SamePosition(pos, m_oppositeGoal);
+    return !m_isSharedGoal && SamePosition(pos, m_oppositeGoal);
 }
 
 bool ObstacleSystem::IsSharedGoal(const Position& pos) const {
