@@ -33,7 +33,6 @@ to reach their destinations.
 3. Build the solution.
 4. Run the game (x64).
 
-See [AUDIO.md](AUDIO.md) for audio setup and customization.
 
 ## Developers
 
