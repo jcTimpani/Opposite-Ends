@@ -1,10 +1,6 @@
 # Opposite Ends
 
-Opposite Ends is a 2D puzzle game 
-
-## About the Game
-
-The player controls two astronauts and navigates through
+Opposite Ends is a 2D puzzle game. The player controls two astronauts and navigates through
 grid-based levels, avoiding obstacles and solving puzzles
 to reach their destinations.
 
