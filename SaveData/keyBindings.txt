@@ -1,4 +1,4 @@
-moveUp= 38
+moveUp= 87
 moveLeft= 65
 moveDown= 83
 moveRight= 68

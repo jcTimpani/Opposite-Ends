@@ -1423,7 +1423,10 @@ void CGame::DrawGameGrid() {
     if (m_obstacles.GetisSharedGoal()) {
         DrawSharedGoal(m_obstacles.SharedGoal());
     }
-    DrawGoals(m_obstacles.PrimaryGoal(), m_obstacles.OppositeGoal());
+    else {
+        DrawGoals(m_obstacles.PrimaryGoal(), m_obstacles.OppositeGoal());
+    }
+    
     for (int row = 0; row < m_obstacles.Height(); ++row)
         for (int col = 0; col < m_obstacles.Width(); ++col)
             if (m_obstacles.IsCrate({ row, col })) DrawCrate(row, col);
